@@ -145,8 +145,8 @@ def main() -> None:
                 "--workers",
                 "1",
                 "--threads",
-                "2",
-                "--keep-alive",  # gunicorn 26 direct tls connections stall in chromium when reused
+                "8",
+                "--keep-alive",  # gunicorn 26 tls reuse stalls chromium
                 "0",
                 "--timeout",
                 "30",
