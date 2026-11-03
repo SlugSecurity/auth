@@ -352,7 +352,7 @@ class KanidmBackend:
         except (AccessDenied, ValueError, TypeError, binascii.Error) as error:
             raise AccessUnavailable("complete_read_capability_required") from error
 
-        identity = self._read("/v1/self")  # claims do not prove native access
+        identity = self._read("/v1/self")
         youare = identity.get("youare") if is_object_dict(identity) else None
         attrs = entry_attrs(youare, "complete_read_identity_invalid")
 
@@ -364,6 +364,7 @@ class KanidmBackend:
             raise AccessUnavailable("complete_read_identity_invalid")
 
         memberships = set(attrs["memberof"])
+
         for role_uuid, role_name in READ_ROLES.items():
             expected_spn = role_name + "@" + json_string(self.domain)
             role = self._read(f"/v1/group/{role_uuid}")
@@ -511,6 +512,7 @@ class Controller:
         descriptor = os.open(self.database, os.O_CREAT | os.O_RDWR, 0o600)
         os.close(descriptor)
         self.database.chmod(0o600)
+
         with self._db() as db:
             schema = {
                 row["name"]: row["type"]
@@ -532,6 +534,7 @@ class Controller:
             }:
                 self._validate_tracked_policies(db)
                 return
+
         with self._locked(), self._db() as db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS team_grants (
@@ -584,6 +587,7 @@ class Controller:
         path = self.database.with_suffix(self.database.suffix + ".lock")
         descriptor = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
         os.chmod(path, 0o600)
+
         with os.fdopen(descriptor, "a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             yield
@@ -592,9 +596,11 @@ class Controller:
     def _db(self) -> Generator[sqlite3.Connection]:
         db = sqlite3.connect(self.database, timeout=10)
         db.row_factory = sqlite3.Row
+
         try:
             db.execute("PRAGMA synchronous=FULL")
             db.execute("PRAGMA journal_mode=WAL")
+
             with db:
                 yield db
         finally:
@@ -828,6 +834,7 @@ class Controller:
 
             seen.add(person_uuid)
             registered = True
+
             try:
                 person = self._person_attrs(attrs, person_uuid)
             except AccessDenied:
@@ -882,6 +889,7 @@ class Controller:
                 raise AccessUnavailable("complete_group_metadata_invalid")
 
             group_uuid = next(iter(identifiers))
+
             try:
                 canonical_uuid(group_uuid)
             except AccessDenied as error:
@@ -1303,6 +1311,7 @@ class Controller:
 
             if policy.include_leads:
                 db.execute("SAVEPOINT lead_membership")
+
                 try:
                     self._include_leads(db, policy)
                 except AccessUnavailable:
@@ -1363,6 +1372,7 @@ class Controller:
                 desired[row["person_uuid"]] = person
 
             allowed = deferred.copy()
+
             for person in desired.values():
                 allowed.update(self._identity_refs(person))
 
@@ -1373,9 +1383,11 @@ class Controller:
             if deferred:
                 proven_terminal = paused_refs.copy()
                 _, native_groups = self._team_scope(policy)
+
                 for group_uuid, native_group in native_groups.items():
                     proven_terminal.add(group_uuid)
                     proven_terminal.update(self.refs(native_group, "spn"))
+
                 for row in _grant_rows(
                     db,
                     "SELECT * FROM team_grants WHERE team_uuid=? AND status!='granted'",
@@ -1403,9 +1415,7 @@ class Controller:
                             row["person_uuid"],
                         ),
                     )
-                removals.intersection_update(
-                    proven_terminal
-                )  # unresolved accounts may have new spns
+                removals.intersection_update(proven_terminal)  # spns can change
 
             for member_ref in sorted(removals):
                 self._team(policy)
@@ -1417,6 +1427,7 @@ class Controller:
 
                 result["removed"] += 1
                 registration_paused = False
+
                 for person_uuid, refs in paused_people.items():
                     if member_ref in refs and not after.intersection(refs):
                         self._audit(
@@ -1530,6 +1541,7 @@ class Controller:
         with self._locked(), self._db() as db:
             for policy in self.policies.values():
                 result["checked"] += 1
+
                 for key, count in self._reconcile_team(db, policy).items():
                     result[key] += count
 
@@ -1588,6 +1600,7 @@ class Controller:
 
     def own_access(self, person_uuid: str) -> OwnAccess:
         person = self._eligible(canonical_uuid(person_uuid))
+
         with self._db() as db:
             rows = _grant_rows(
                 db,
@@ -1658,6 +1671,7 @@ class Controller:
                 for row in rows
             ]
             lead_refs = self.refs(leads, "uuid") | self.refs(leads, "spn")
+
             for grant in grants:
                 person = (
                     candidates.people.get(grant["person_uuid"])
@@ -1705,14 +1719,14 @@ class Controller:
             names = sorted(self.refs(person, "displayname"))
             display_name = names[0] if names else username
             fields = [username.casefold(), display_name.casefold()]
-            fields.extend(value.casefold() for value in self.refs(person, "mail"))
+            mails = {value.casefold() for value in self.refs(person, "mail")}
             rank: tuple[int, float]
 
             if query == fields[0]:
                 rank = (0, 0)
             elif fields[0].startswith(query):
                 rank = (1, 0)
-            elif any(value.startswith(query) for value in fields[1:]):
+            elif fields[1].startswith(query) or query in mails:
                 rank = (2, 0)
             elif any(query in value for value in fields):
                 rank = (3, 0)
