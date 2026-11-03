@@ -5,6 +5,7 @@
   const privateDomain = "internal.slugsec.club";
   const identityDisplays = new WeakMap();
   let credentialsSaved = false;
+  let credentialRemoved = false;
 
   function shortIdentity(value) {
     const at = value.indexOf("@");
@@ -654,7 +655,7 @@
     const save = form?.querySelector('[hx-post="/ui/api/cu_commit"]');
 
     if (
-      form?.dataset.dirty !== "true" || !save || save.disabled ||
+      form?.dataset.dirty !== "true" || !save || save.disabled || credentialRemoved ||
       form.dataset.identitySaving || form.querySelector(".alert-warning, .alert-danger")
     )
       return;
@@ -933,10 +934,14 @@
   });
   document.body.addEventListener("htmx:beforeOnLoad", (event) => {
     const xhr = event.detail.xhr;
+    const path = xhr.responseURL ? new URL(xhr.responseURL).pathname : "";
+
+    if (/\/(remove|delete)[a-z_]*$/.test(path))
+      credentialRemoved = true;
 
     if (
-      xhr.status >= 200 && xhr.status < 300 && xhr.responseURL &&
-      new URL(xhr.responseURL).pathname === "/ui/api/cu_commit" &&
+      xhr.status >= 200 && xhr.status < 300 &&
+      path === "/ui/api/cu_commit" &&
       xhr.getResponseHeader("HX-Location") === "/ui/login"
     )
       credentialsSaved = true;
