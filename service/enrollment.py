@@ -71,6 +71,7 @@ STATE = container.STATE / "enrollment"
 DATABASE = STATE / "enrollment.sqlite3"
 GOOGLE_CONFIG = STATE / "google-client.json"
 SESSION_TTL = 7 * 24 * 3600
+ANONYMOUS_TTL = 3600
 COOKIE_NAME = "__Host-enrollment"
 
 
@@ -223,6 +224,7 @@ def connect(path: Path = DATABASE) -> Generator[sqlite3.Connection]:
     connection = sqlite3.connect(path, timeout=10)
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA foreign_keys = ON")
+
     try:
         with connection:
             yield connection
@@ -352,6 +354,7 @@ class SQLiteSessions(SessionInterface):
 
         if re.fullmatch(r"[A-Za-z0-9_-]{43}", sid):
             key = hashlib.sha256(sid.encode()).hexdigest()
+
             with connect(session_database(app)) as db:
                 row: sqlite3.Row | None = db.execute(
                     "SELECT data FROM sessions WHERE id=? AND expires_at>?",
@@ -401,7 +404,9 @@ class SQLiteSessions(SessionInterface):
             return
 
         serialized = json.dumps(dict(saved))
-        expires_at = current_time + SESSION_TTL
+        anonymous = set(saved) <= {"csrf"}
+        expires_at = current_time + (ANONYMOUS_TTL if anonymous else SESSION_TTL)
+
         with connect(session_database(app)) as db:
             db.execute("DELETE FROM sessions WHERE expires_at<?", (current_time,))
 
@@ -477,9 +482,7 @@ def create_app(database: Path = DATABASE) -> Flask:
         }
 
     def readiness_snapshot() -> operations.DependencySnapshot:
-        if not readiness_lock.acquire(
-            blocking=False
-        ):  # self tls checks need a free request worker
+        if not readiness_lock.acquire(blocking=False):  # self tls checks can deadlock
             cached = readiness_cache.copy()
 
             if cached["snapshot"] is not None and time.monotonic() - cached["at"] < 30:
@@ -653,6 +656,7 @@ def create_app(database: Path = DATABASE) -> Flask:
             )
 
         identifier, person_uuid = str(uuid.uuid4()), str(uuid.uuid4())
+
         with connect(database) as db:
             db.execute(
                 """INSERT INTO applications
@@ -733,6 +737,7 @@ def create_app(database: Path = DATABASE) -> Flask:
 
     def consume_recovery(application: EnrollmentRecord) -> None:
         proof = recovery_check(application)
+
         with connect(database) as db:
             result = db.execute(
                 "UPDATE recovery_authorizations SET consumed_at=? WHERE id=? AND "
@@ -1057,6 +1062,7 @@ def create_app(database: Path = DATABASE) -> Flask:
             abort(400, "Choose account creation or recovery.")
 
         state, nonce, verifier = (secrets.token_urlsafe(32) for _ in range(3))
+
         try:
             config = google_settings()
             destination = google.authorization_url(
@@ -1359,6 +1365,7 @@ def create_app(database: Path = DATABASE) -> Flask:
     def setup_finish() -> RouteResult:
         session = current_session()
         csrf_check()
+
         with mutations():
             application = owned_enrollment()
 
@@ -1409,6 +1416,16 @@ def create_app(database: Path = DATABASE) -> Flask:
 
     @app.get("/operations/metrics")
     def operations_metrics() -> Response:
+        authorization = request.headers.get("Authorization", "")
+
+        if not authorization.startswith("Bearer "):
+            abort(401)
+
+        try:
+            operations.authorize_registration_export(authorization[7:])
+        except operations.SAFE_FAILURES:
+            abort(403)
+
         return Response(
             operations.render_metrics(readiness_snapshot())
             + membership_store.demographic_metrics(),
