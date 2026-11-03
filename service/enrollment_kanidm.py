@@ -158,7 +158,7 @@ AUTHORIZATION_READ_ROLES = (
     "idm_people_admins",
     "idm_access_control_admins",
     "idm_account_policy_admins",
-    "idm_unix_authentication_read",  # native credential status requires gidnumber for posix accounts
+    "idm_unix_authentication_read",  # credential status needs posix gids
 )
 CREDENTIAL_STRENGTH = (
     "any",
@@ -237,6 +237,7 @@ def _is_config(value: object) -> TypeGuard[EnrollmentConfig]:
 
 def configuration() -> EnrollmentConfig:
     require(CONFIG.is_file(), "Initialize the enrollment Kanidm integration first")
+
     value: object = json.loads(CONFIG.read_text())
 
     if not _is_config(value):
@@ -310,6 +311,7 @@ def _uuid(value: object) -> str:
         raise RuntimeError("A canonical person UUID is required") from error
 
     require(canonical == value, "A canonical person UUID is required")
+
     return canonical
 
 
@@ -319,7 +321,9 @@ def _date(value: object) -> datetime:
             raise ValueError
 
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+
         require(parsed.tzinfo is not None, "Account expiry must include its timezone")
+
         return parsed.astimezone(UTC)
     except (ValueError, TypeError, AttributeError, OverflowError) as error:
         raise RuntimeError(
@@ -353,9 +357,7 @@ def authorization_read_api(
     ):
         return container.api(path, token)
 
-    reads = request.environ.get(
-        "identity.authorization_reads"
-    )  # authorization changes must be visible on the next request
+    reads = request.environ.get("identity.authorization_reads")
 
     if not isinstance(reads, _RequestAuthorizationReads):
         reads = _RequestAuthorizationReads()
@@ -606,6 +608,7 @@ def _effective_privileged_policy(
 
     if prospective_role is not None:
         require(prospective_role in PRIVILEGED_ROLE_GROUPS, "Unknown prospective role")
+
         pending = [
             prospective_role + f"@{container.DOMAIN}",
             HIGH_PRIVILEGE + f"@{container.DOMAIN}",
@@ -618,6 +621,7 @@ def _effective_privileged_policy(
                 continue
 
             require(spn in groups, "Prospective native group policy is unavailable")
+
             memberships.add(spn)
             pending.extend(groups[spn].get("memberof", []))
 
@@ -639,6 +643,7 @@ def _effective_privileged_policy(
                 spn != PRIVILEGED_POLICY + f"@{container.DOMAIN}",
                 "Privileged policy class is absent",
             )
+
             continue
 
         values = group.get("credential_type_minimum")
@@ -650,6 +655,7 @@ def _effective_privileged_policy(
                 len(values) == 1 and values[0] in CREDENTIAL_STRENGTH,
                 "Native credential policy minimum is absent or unrecognized",
             )
+
             value = values[0]
 
         if spn == PRIVILEGED_POLICY + f"@{container.DOMAIN}":
@@ -745,8 +751,10 @@ def _person(person_uuid: str) -> Attrs:
 
 def _wait_for_posix(person_uuid: str, username: str, timeout: float = 8) -> None:
     deadline = time.monotonic() + timeout
+
     while True:
         attrs = _person(person_uuid)
+
         require(
             attrs.get("uuid") == [person_uuid] and attrs.get("name") == [username],
             "Owned account identity changed while waiting for POSIX provisioning",
@@ -759,6 +767,7 @@ def _wait_for_posix(person_uuid: str, username: str, timeout: float = 8) -> None
             time.monotonic() < deadline,
             "Account setup is waiting for POSIX provisioning. Try again.",
         )
+
         time.sleep(0.25)
 
 
@@ -910,6 +919,39 @@ def _apply_credential_policy() -> list[str]:
     return sorted(privileged)
 
 
+def _authorization_credential_guard(service: Attrs, current: EnrollmentConfig) -> None:
+    service_uuid = _uuid(service.get("uuid", [None])[0])
+
+    require(
+        not service.get("primary_credential")
+        and not service.get("user_auth_token_session"),
+        "Authorization observer refuses a native interactive credential or session",
+    )
+
+    with operations.operator_api() as api:
+        inventory = [
+            json_object(item)
+            for item in json_array(
+                api(f"/v1/service_account/{service_uuid}/_api_token")
+            )
+        ]
+
+    installed = current.get("authorization_token")
+    installed_id = operations.claims(installed)["token_id"] if installed else None
+
+    require(
+        all(
+            item.get("account_id") == service_uuid and item.get("purpose") == "readonly"
+            for item in inventory
+        )
+        and (
+            (installed_id is None and not inventory)
+            or any(item.get("token_id") == installed_id for item in inventory)
+        ),
+        "Authorization observer refuses an unrecorded or writable native token",
+    )
+
+
 def _bootstrap_authorization(current: EnrollmentConfig) -> None:
     if not container.entry_exists("service-account", AUTHORIZER):
         container.cli(
@@ -932,6 +974,8 @@ def _bootstrap_authorization(current: EnrollmentConfig) -> None:
         or current.get("authorization_uuid") == service.get("uuid", [None])[0],
         "Authorization observer changed identity",
     )
+
+    _authorization_credential_guard(service, current)
 
     for role in AUTHORIZATION_READ_ROLES:
         actor = "admin" if role == "idm_access_control_admins" else "idm_admin"
@@ -978,6 +1022,7 @@ def privileged_readiness() -> PrivilegedReadiness:
 
     for entry in entries:
         person = _entry_attrs(entry)
+
         require("memberof" in person, "Authorization memberships are unavailable")
 
         if not _privileged_membership(person):
@@ -1023,6 +1068,7 @@ def activate_privileged_role(person_uuid: str, role: str) -> ActivatedRole:
     require(
         role in PRIVILEGED_ROLE_GROUPS, "Role is absent from the privileged manifest"
     )
+
     person_uuid = _uuid(person_uuid)
     container.require_native_credential_compare()
 
@@ -1073,6 +1119,7 @@ def bootstrap() -> BootstrapReport:
                 not _attrs("group", policy_group).get("member"),
                 "The locked username/name/email enrollment policy is not in effect",
             )
+
         for group in ADMISSION:
             require(
                 bool(_attrs("group", group).get("uuid")),
@@ -1175,9 +1222,7 @@ def bootstrap() -> BootstrapReport:
                 }
             )
 
-        _write(
-            CONFIG, current
-        )  # later bootstrap failures must not discard capabilities
+        _write(CONFIG, current)  # probe failures must not lose tokens
 
         _worker_api(f"/v1/group/{ADMISSION[0]}")
 
@@ -1254,6 +1299,7 @@ def provision_person(
                 not _person(person_uuid),
                 "The requested UUID already belongs to a directory account",
             )
+
             record = OwnedPerson(
                 uuid=person_uuid,
                 name=username,
@@ -1293,7 +1339,7 @@ def provision_person(
         )
 
         for key, expected_value in (("displayname", display_name), ("mail", email)):
-            if key not in actual:  # native onboarding may hide displayname and mail
+            if key not in actual:  # onboarding can hide profile fields
                 continue
 
             require(
@@ -1707,6 +1753,7 @@ def commit_credentials(person_uuid: str, session: CredentialSession) -> AccountS
 def complete_credentials(person_uuid: str) -> AccountStatus:
     with _locked():
         status = account_status(person_uuid)
+
         require(
             status["credential_present"]
             and not status["expired"]
