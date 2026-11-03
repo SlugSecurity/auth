@@ -32,6 +32,8 @@ from contracts import json_array, json_object, json_string
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPOSE = ROOT / "deploy/oci/compose.yaml"
+TUNNEL_TOKEN = Path("/etc/identity/secrets/tunnel.token")
+USAGE_UID = 10006
 STARTUP_TIMEOUT_SECONDS = 100
 IMAGE_KEYS = ("IDENTITY_KANIDM_IMAGE", "IDENTITY_PORTAL_IMAGE")
 PATH_KEYS = (
@@ -73,26 +75,31 @@ def environment(path: str | Path) -> dict[str, str]:
             continue
 
         key, separator, item = line.partition("=")
+
         require(
             separator and key not in value,
             "Deployment environment contains invalid or duplicate fields",
         )
+
         require(
             key in {*IMAGE_KEYS, *PATH_KEYS, "IDENTITY_TUNNEL_ID"},
             "Deployment environment has an unsupported field",
         )
+
         require(
             item
             and not any(character.isspace() for character in item)
             and "$" not in item,
             "Deployment values must be literal, nonempty values without whitespace",
         )
+
         value[key] = item
 
     require(
         set(value) == {*IMAGE_KEYS, *PATH_KEYS, "IDENTITY_TUNNEL_ID"},
         "Deployment environment fields are incomplete",
     )
+
     require(
         str(uuid.UUID(value["IDENTITY_TUNNEL_ID"])) == value["IDENTITY_TUNNEL_ID"],
         "Tunnel identity must be a canonical UUID",
@@ -100,6 +107,7 @@ def environment(path: str | Path) -> dict[str, str]:
 
     for key in PATH_KEYS:
         candidate = Path(value[key])
+
         require(
             candidate.is_absolute()
             and ".." not in candidate.parts
@@ -117,10 +125,17 @@ def environment(path: str | Path) -> dict[str, str]:
         == Path("/var/lib/identity/usage-export"),
         "SSO collector state and export paths must use the service defaults",
     )
+
+    require(
+        Path(value["IDENTITY_TUNNEL_TOKEN_FILE"]) == TUNNEL_TOKEN,
+        "The tunnel token must live at the path the tunnel unit loads as a credential",
+    )
+
     require(
         len({value[key] for key in PATH_KEYS}) == len(PATH_KEYS),
         "Deployment paths must be distinct",
     )
+
     portal = Path(value["IDENTITY_PORTAL_STATE_DIR"]).resolve()
 
     for key in (
@@ -130,6 +145,7 @@ def environment(path: str | Path) -> dict[str, str]:
         "IDENTITY_USAGE_STATE_DIR",
     ):
         secret = Path(value[key]).resolve()
+
         require(
             portal != secret
             and portal not in secret.parents
@@ -149,6 +165,7 @@ def environment(path: str | Path) -> dict[str, str]:
                 continue
 
             path = Path(value[other]).resolve()
+
             require(
                 dashboard != path
                 and dashboard not in path.parents
@@ -168,10 +185,12 @@ def command(
     result = subprocess.run(
         arguments, env=env, capture_output=True, text=True, check=False, timeout=timeout
     )
+
     require(
         not check or result.returncode == 0,
         f"{arguments[0]} {arguments[1]} failed, output was withheld",
     )
+
     return result
 
 
@@ -195,7 +214,9 @@ def compose(
 
 def remaining_timeout(deadline: float) -> float:
     remaining = deadline - time.monotonic()
+
     require(remaining > 0, "Production startup timed out")
+
     return remaining
 
 
@@ -229,6 +250,7 @@ def wait_for_readiness(config: Mapping[str, str], deadline: float) -> None:
             result.returncode == 1,
             "Production readiness command failed",
         )
+
         time.sleep(min(2, remaining_timeout(deadline)))
 
 
@@ -247,9 +269,11 @@ def require_root_path(
             info = item.lstat()
         except FileNotFoundError:
             require(missing, "A required private deployment path is missing")
+
             continue
 
         expected = stat.S_ISDIR if item != path or directory else stat.S_ISREG
+
         require(
             expected(info.st_mode) and info.st_uid == 0 and not info.st_mode & 0o022,
             "Operator paths must be root-owned and unwritable by service users",
@@ -265,6 +289,7 @@ def require_root_path(
 
 def prepare_directory(path: Path, uid: int, gid: int, mode: int) -> None:
     require(path.is_absolute() and ".." not in path.parts, "Invalid deployment path")
+
     flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     descriptor = os.open("/", flags)
     current = Path("/")
@@ -286,6 +311,7 @@ def prepare_directory(path: Path, uid: int, gid: int, mode: int) -> None:
             os.fstat(descriptor).st_uid in {0, uid},
             "Deployment directory belongs to another service",
         )
+
         os.fchown(descriptor, uid, gid)
         os.fchmod(descriptor, mode)
     finally:
@@ -294,22 +320,28 @@ def prepare_directory(path: Path, uid: int, gid: int, mode: int) -> None:
 
 def validate_image(value: object, kind: str, architecture: str = "arm64") -> None:
     metadata = json_object(value)
+
     require(
         metadata.get("Architecture") == architecture and metadata.get("Os") == "linux",
         "Production image architecture is unsupported",
     )
+
     labels = json_object(json_object(metadata.get("Config", {})).get("Labels") or {})
+
     require(
         labels.get("com.kanidm.version") == "1.11.2",
         "Production image version does not match the supported release",
     )
+
     origin = (
         "https://auth.slugsec.club" if kind == "kanidm" else "https://my.slugsec.club"
     )
+
     require(
         labels.get("identity.production.origin") == origin,
         "Production image origin does not match the deployment",
     )
+
     require(
         labels.get("identity.credential-update-compare.version") == "1",
         "Production image lacks the native comparison capability",
@@ -320,6 +352,7 @@ def validate_image(value: object, kind: str, architecture: str = "arm64") -> Non
             labels.get("identity.usage-events.version") == "1",
             "Production image lacks committed SSO events",
         )
+
         from branding_config import branding_hash
 
         for filename, label in (
@@ -334,6 +367,7 @@ def validate_image(value: object, kind: str, architecture: str = "arm64") -> Non
             expected = hashlib.sha256(
                 (ROOT / "service/branding/kanidm-1.11.2" / filename).read_bytes()
             ).hexdigest()
+
             require(
                 labels.get(label) == expected,
                 "Production image does not match the audited native patches",
@@ -356,6 +390,7 @@ def validate_tunnel_token(config: Mapping[str, str]) -> None:
         and re.fullmatch(r"[a-f0-9]{32}", account),
         "Tunnel token does not match the configured connector",
     )
+
     require(
         len(base64.b64decode(secret, validate=True)) >= 32,
         "Tunnel token secret is invalid",
@@ -368,6 +403,7 @@ def validate(config: Mapping[str, str], deadline: float | None = None) -> None:
             re.fullmatch(r"sha256:[a-f0-9]{64}", config[key]),
             "Production images must use immutable loaded image IDs",
         )
+
         inspected = json_array(
             json.loads(
                 command(
@@ -381,13 +417,16 @@ def validate(config: Mapping[str, str], deadline: float | None = None) -> None:
                 ).stdout
             )
         )
+
         require(
             len(inspected) == 1 and json_object(inspected[0]).get("Id") == config[key],
             "Loaded image ID changed",
         )
+
         validate_image(inspected[0], kind)
 
     metrics_group()
+    usage_user()
     directory = Path(config["IDENTITY_CONFIG_DIR"])
 
     for key in (
@@ -412,6 +451,7 @@ def validate(config: Mapping[str, str], deadline: float | None = None) -> None:
         require_root_path(Path(config[key]), mode=mode, gid=gid)
 
     server = json_object(tomllib.loads((directory / "server.toml").read_text()))
+
     require(
         server.get("version") == "2"
         and server.get("domain") == "auth.slugsec.club"
@@ -419,10 +459,12 @@ def validate(config: Mapping[str, str], deadline: float | None = None) -> None:
         and "http_client_address_info" not in server,
         "Production server identity or proxy trust changed",
     )
+
     require(
         json_object(server.get("online_backup", {})).get("path") == "/data/backups",
         "Native online backups must stay in the persisted data directory",
     )
+
     os.environ["IDENTITY_RUNTIME_CONFIG"] = str(directory / "runtime.json")
     from runtime import load_config
 
@@ -439,6 +481,7 @@ def validate(config: Mapping[str, str], deadline: float | None = None) -> None:
             "web", {}
         )
     )
+
     require(
         client.get("client_id")
         and client.get("client_secret")
@@ -446,14 +489,17 @@ def validate(config: Mapping[str, str], deadline: float | None = None) -> None:
         in json_array(client.get("redirect_uris", [])),
         "Google web client must register the production enrollment callback",
     )
+
     require(
         not str(client["client_secret"]).startswith(("CHANGE", "REPLACE")),
         "Google credentials are still placeholders",
     )
+
     operator = json_object(
         json.loads(Path(config["IDENTITY_OPERATOR_CREDENTIALS"]).read_text())
     )
     accounts = json_object(operator["accounts"])
+
     require(
         operator.get("url") == "https://auth.slugsec.club"
         and set(accounts) in (set(), {"admin", "idm_admin"})
@@ -465,6 +511,7 @@ def validate(config: Mapping[str, str], deadline: float | None = None) -> None:
         ),
         "Private operator credentials are incomplete",
     )
+
     compose(
         config,
         "config",
@@ -478,6 +525,7 @@ def metrics_group(*, create: bool = False) -> None:
         not any(account.pw_gid == 10005 for account in pwd.getpwall()),
         "Metrics group ID is already assigned to a host account",
     )
+
     groups: list[grp.struct_group] = []
 
     lookups: tuple[Callable[[], grp.struct_group], ...] = (
@@ -491,6 +539,7 @@ def metrics_group(*, create: bool = False) -> None:
 
     if not groups:
         require(create, "Metrics system group is missing, run deployment prepare")
+
         command("groupadd", "--system", "--gid", "10005", "identity-metrics")
         metrics_group()
         return
@@ -507,9 +556,153 @@ def metrics_group(*, create: bool = False) -> None:
     )
 
 
+def usage_group(*, create: bool = False) -> None:
+    groups: list[grp.struct_group] = []
+
+    lookups: tuple[Callable[[], grp.struct_group], ...] = (
+        lambda: grp.getgrnam("identity-usage"),
+        lambda: grp.getgrgid(USAGE_UID),
+    )
+
+    for lookup in lookups:
+        with suppress(KeyError):
+            groups.append(lookup())
+
+    if not groups:
+        require(create, "Usage collector group is missing, run deployment prepare")
+
+        command("groupadd", "--system", "--gid", str(USAGE_UID), "identity-usage")
+        usage_group()
+        return
+
+    require(
+        len(groups) == 2
+        and all(
+            group.gr_name == "identity-usage" and group.gr_gid == USAGE_UID
+            for group in groups
+        ),
+        "Usage collector group conflicts with an existing host group",
+    )
+
+
+def usage_user(*, create: bool = False) -> None:
+    usage_group(create=create)
+    accounts: list[pwd.struct_passwd] = []
+
+    lookups: tuple[Callable[[], pwd.struct_passwd], ...] = (
+        lambda: pwd.getpwnam("identity-usage"),
+        lambda: pwd.getpwuid(USAGE_UID),
+    )
+
+    for lookup in lookups:
+        with suppress(KeyError):
+            accounts.append(lookup())
+
+    if not accounts:
+        require(create, "Usage collector user is missing, run deployment prepare")
+
+        command(
+            "useradd",
+            "--system",
+            "--uid",
+            str(USAGE_UID),
+            "--gid",
+            str(USAGE_UID),
+            "--no-user-group",
+            "--no-create-home",
+            "--shell",
+            "/usr/sbin/nologin",
+            "identity-usage",
+        )
+        usage_user()
+        return
+
+    require(
+        len(accounts) == 2
+        and all(
+            account.pw_name == "identity-usage"
+            and account.pw_uid == USAGE_UID
+            and account.pw_gid == USAGE_UID
+            for account in accounts
+        ),
+        "Usage collector user conflicts with an existing host account",
+    )
+
+
+def _owned_export(path: Path, uid: int, gid: int) -> os.stat_result:
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+
+    try:
+        info = os.fstat(descriptor)
+
+        require(
+            stat.S_ISREG(info.st_mode)
+            and info.st_nlink == 1
+            and info.st_uid in {0, USAGE_UID, os.geteuid()},
+            "SSO export must be a regular file written by the collector",
+        )
+
+        os.fchown(descriptor, uid, gid)
+        os.fchmod(descriptor, 0o640)
+        return info
+    finally:
+        os.close(descriptor)
+
+
+def _export_bytes(path: Path) -> bytes:
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+
+    with os.fdopen(descriptor, "rb") as stream:
+        info = os.fstat(stream.fileno())
+
+        require(
+            stat.S_ISREG(info.st_mode) and info.st_nlink == 1,
+            "SSO export must be a regular file written by the collector",
+        )
+
+        return stream.read(1024 * 1024)
+
+
+def adopt_usage_exports(export: Path) -> None:
+    private = export / "private"
+
+    for name in ("usage.prom", "lookup.key", "people.json"):
+        legacy = export / name
+
+        if not legacy.is_symlink() and not legacy.exists():
+            continue
+
+        if name == "usage.prom":
+            _owned_export(legacy, USAGE_UID, 10005)
+            continue
+
+        target = private / name
+
+        if target.is_symlink() or target.exists():
+            if name == "lookup.key":
+                require(
+                    _export_bytes(legacy) == _export_bytes(target),
+                    "Legacy lookup key differs from the private copy, review it",
+                )
+
+            _export_bytes(legacy)
+            legacy.unlink()
+            continue
+
+        info = _owned_export(legacy, USAGE_UID, 10002)
+        os.rename(legacy, target)
+        moved = target.lstat()
+
+        if (moved.st_dev, moved.st_ino) != (info.st_dev, info.st_ino):
+            target.unlink()
+            raise RuntimeError("Legacy SSO export changed while it was being moved")
+
+
 def prepare(config: Mapping[str, str]) -> None:
     require(os.geteuid() == 0, "Production preparation requires a root operator")
+
     metrics_group(create=True)
+    usage_user(create=True)
 
     for key, uid, gid, mode in (
         ("IDENTITY_KANIDM_DATA_DIR", 10001, 10001, 0o700),
@@ -520,13 +713,22 @@ def prepare(config: Mapping[str, str]) -> None:
         ("IDENTITY_OPERATOR_SESSION_DIR", 0, 0, 0o700),
         ("IDENTITY_METRICS_DASHBOARD_DIR", 10002, 10005, 0o2750),
         ("IDENTITY_MEMBER_DASHBOARD_DIR", 10002, 10005, 0o2750),
-        ("IDENTITY_USAGE_STATE_DIR", 0, 0, 0o700),
-        ("IDENTITY_USAGE_EXPORT_DIR", 0, 10005, 0o750),
+        ("IDENTITY_USAGE_STATE_DIR", USAGE_UID, USAGE_UID, 0o700),
+        ("IDENTITY_USAGE_EXPORT_DIR", USAGE_UID, 10005, 0o750),
     ):
         path = Path(config[key])
         require_root_path(path.parent, directory=True, missing=True)
         prepare_directory(path, uid, gid, mode)
 
+    usage_state = Path(config["IDENTITY_USAGE_STATE_DIR"])
+
+    for item in usage_state.iterdir():
+        if item.is_file() and not item.is_symlink():
+            os.chown(item, USAGE_UID, USAGE_UID)
+
+    usage_export = Path(config["IDENTITY_USAGE_EXPORT_DIR"])
+    prepare_directory(usage_export / "private", USAGE_UID, 10002, 0o2750)
+    adopt_usage_exports(usage_export)
     backups = Path(config["IDENTITY_KANIDM_DATA_DIR"]) / "backups"
     prepare_directory(backups, 10001, 10001, 0o700)
     prepare_directory(
@@ -543,6 +745,7 @@ def prepare(config: Mapping[str, str]) -> None:
         target = directory / filename
         require_root_path(target, missing=True)
         expected = (ROOT / "deploy/oci" / filename).read_bytes()
+
         require(
             not target.exists() or target.read_bytes() == expected,
             "Existing deployment config differs, review before replacing it",
@@ -560,6 +763,7 @@ def prepare(config: Mapping[str, str]) -> None:
 
 def backup_status(config: Mapping[str, str]) -> None:
     require(os.geteuid() == 0, "Backup status export requires a root operator")
+
     now = time.time()
     times: list[float] = []
 
@@ -598,6 +802,7 @@ def backup_status(config: Mapping[str, str]) -> None:
 
 def renew(config: Mapping[str, str], activate: bool = True) -> None:
     require(os.geteuid() == 0, "Backend certificate renewal requires a root operator")
+
     pki = Path(config["IDENTITY_PKI_DIR"])
     require_root_path(pki, directory=True, missing=True)
     require_root_path(Path(config["IDENTITY_BACKEND_CA_KEY"]), missing=True, mode=0o600)
@@ -630,10 +835,12 @@ def renew(config: Mapping[str, str], activate: bool = True) -> None:
         if activate:
             for service in ("kanidm", "portal"):
                 generation = (pki / service / "current").readlink()
+
                 require(
                     re.fullmatch(r"generation-[a-f0-9]{24}", str(generation)),
                     "Backend TLS generation must stay in its service directory",
                 )
+
                 require_root_path(pki / service / generation, directory=True)
                 activated = pki / f"{service}.activated"
                 require_root_path(activated, missing=True)

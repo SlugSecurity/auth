@@ -167,6 +167,7 @@ in
     ]
     ++ lib.optionals nativeEnabled [
       "d /var/lib/identity/usage-export 0750 identity-usage identity-metrics -"
+      "d /var/lib/identity/usage-export/private 2750 identity-usage 10002 -"
     ];
   };
 

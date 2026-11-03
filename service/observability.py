@@ -222,6 +222,7 @@ def first_registrations(report: object) -> dict[str, str]:
 
 def _private_data(path: Path, limit: int) -> bytes:
     descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+
     with os.fdopen(descriptor, "rb") as stream:
         metadata = os.fstat(stream.fileno())
 
@@ -241,6 +242,7 @@ def reader_labels(path: Path) -> dict[str, str]:
         raise ValueError("Unix reader labels require a resolved absolute path")
 
     descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+
     with os.fdopen(descriptor, "rb") as stream:
         metadata = os.fstat(stream.fileno())
 
@@ -262,6 +264,7 @@ def reader_labels(path: Path) -> dict[str, str]:
         raise ValueError("Unix reader labels exceed the reader limit")
 
     result: dict[str, str] = {}
+
     for identifier, value in values.items():
         identifier = access.canonical_uuid(identifier)
         label = json_string(value)
@@ -329,6 +332,7 @@ def activity_report(
         raise ValueError("Unix collection state is invalid")
 
     identities: dict[str, str] = {}
+
     for person in snapshot["people"]:
         identifier = access.canonical_uuid(person["uuid"])
         digest = hmac.digest(key, identifier.encode(), "sha256").hex()
@@ -381,6 +385,7 @@ def activity_report(
         raise ValueError("Person activity exceeds the identity limit")
 
     people: dict[str, PersonActivity] = {}
+
     for subject, value in subjects.items():
         if re.fullmatch(r"[0-9a-f]{64}", subject) is None:
             raise ValueError("Person activity identifier is invalid")
@@ -422,6 +427,7 @@ def activity_report(
 
         result: list[NamedActivity] = []
         previous = timestamp
+
         for value in entries:
             entry = json_object(value)
             subject = json_string(entry["subject"])
@@ -457,6 +463,7 @@ def activity_report(
         raise ValueError("Unix readers exceed the row limit")
 
     seen: set[str] = set()
+
     for value in reader_values:
         entry = json_object(value)
         client = access.canonical_uuid(entry["client_id"])
@@ -737,6 +744,7 @@ def directory_dashboard(
         )
 
     size_counts: dict[str, dict[str, int]] = {identifier: {} for identifier in groups}
+
     for edge in data["memberships"]:
         person_uuid, group_uuid = edge["person_uuid"], edge["group_uuid"]
         rows[2].append(
@@ -968,6 +976,7 @@ def write_private_dashboards(
 
     if registration_period is not None:
         spec = json_object(referrals["spec"])
+
         for row in json_array(json_object(json_object(spec["layout"])["spec"])["rows"]):
             row_spec = json_object(json_object(row)["spec"])
             condition = row_spec.get("conditionalRendering")
@@ -1060,6 +1069,7 @@ def write_private_dashboards(
             )
 
     accounts: list[list[JSONValue]] = []
+
     for person in people.values():
         if person.get("posix") is True:
             gid, keys = person.get("gid"), person.get("ssh_keys")
@@ -1316,6 +1326,7 @@ class Observer:
             headers["Authorization"] = "Bearer " + self.token
 
         request = urllib.request.Request(self.url + path, headers=headers)
+
         with self.opener.open(request, timeout=5) as response:
             if response.status != 200:
                 raise ValueError("Unexpected response status")
@@ -1356,7 +1367,7 @@ class Observer:
             if self.credentials:
                 config = json.loads(self.credentials.read_text())
                 token = credential_token(config)
-                attrs = self.get_identity(token)  # decoded metadata is not proof
+                attrs = self.get_identity(token)
                 encoded = token.split(".")[1]
                 metadata = json_object(
                     json.loads(
@@ -1389,6 +1400,7 @@ class Observer:
             self.token = None
 
         beginning = time.monotonic()
+
         with suppress(OSError, ValueError, urllib.error.URLError, HTTPException):
             snapshot["probe_success"] = self.get("/status") is True
         snapshot["probe_duration"] = time.monotonic() - beginning
@@ -1401,6 +1413,7 @@ class Observer:
 
         for group in self.groups:
             beginning = time.monotonic()
+
             try:
                 if self.credentials and not self.credential_verified:
                     raise ValueError("Observer credential reload failed")
@@ -1479,7 +1492,14 @@ class Observer:
 
         if self.operations_url:
             try:
-                request = urllib.request.Request(self.operations_url)
+                if not self.credential_verified or self.token is None:
+                    raise ValueError("Observer credential is unavailable")
+
+                request = urllib.request.Request(
+                    self.operations_url,
+                    headers={"Authorization": "Bearer " + self.token},
+                )
+
                 with self.opener.open(request, timeout=10) as response:
                     extra = response.read(128 * 1024 + 1)
                     content_length = response.headers.get("Content-Length")
@@ -1536,6 +1556,7 @@ class Observer:
                 metrics += "identity_registration_export_success 0\n"
 
             self.directory = None
+
             try:
                 self.directory = directory.read_snapshot(
                     self.private_report("directory")
@@ -1566,7 +1587,7 @@ class Observer:
         if self.include_members and self.usage_metrics and self.directory is not None:
             try:
                 self.activity_report = activity_report(
-                    self.usage_metrics.with_name("people.json"),
+                    self.usage_metrics.parent / "private" / "people.json",
                     self.directory,
                     time.time(),
                 )

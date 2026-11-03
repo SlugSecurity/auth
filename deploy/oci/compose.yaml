@@ -112,11 +112,10 @@ services:
           - auth.slugsec.club
 
     logging:
-      driver: json-file
+      driver: journald
       options:
         mode: blocking
-        max-size: 10m
-        max-file: "5"
+        tag: identity-kanidm
 
   portal:
     <<: *runtime
@@ -126,6 +125,7 @@ services:
     environment:
       IDENTITY_RUNTIME_CONFIG: /run/identity/runtime.json
       IDENTITY_PROCESS_ROLE: portal
+
     sysctls:
       net.ipv4.ip_unprivileged_port_start: '0'
 

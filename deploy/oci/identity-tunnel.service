@@ -4,12 +4,13 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=root
 
-EnvironmentFile=/etc/identity/deployment.env
+DynamicUser=yes
+LoadCredential=tunnel-token:/etc/identity/secrets/tunnel.token
+
 Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
-ExecStart=/usr/bin/cloudflared --no-autoupdate tunnel --metrics 127.0.0.1:0 run --disable-path-normalization=false --token-file ${IDENTITY_TUNNEL_TOKEN_FILE}
+ExecStart=/usr/bin/cloudflared --no-autoupdate tunnel --metrics 127.0.0.1:0 run --disable-path-normalization=false --token-file ${CREDENTIALS_DIRECTORY}/tunnel-token
 
 Restart=on-failure
 RestartSec=5s

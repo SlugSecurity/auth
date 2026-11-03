@@ -5,15 +5,17 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=root
+
+User=identity-usage
 Group=10005
+SupplementaryGroups=systemd-journal
 
 EnvironmentFile=/etc/identity/deployment.env
 Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
 Environment=PYTHONDONTWRITEBYTECODE=1
 Environment=PYTHONUNBUFFERED=1
 
-ExecStart=/usr/bin/python3 /opt/auth/service/usage.py --state ${IDENTITY_USAGE_STATE_DIR} --output ${IDENTITY_USAGE_EXPORT_DIR}/usage.prom --native-url https://auth.slugsec.club:18543 --ca ${IDENTITY_PKI_DIR}/ca.pem --probe-client account_portal --container identity-kanidm-1
+ExecStart=/usr/bin/python3 /opt/auth/service/usage.py --state ${IDENTITY_USAGE_STATE_DIR} --output ${IDENTITY_USAGE_EXPORT_DIR}/usage.prom --native-url https://auth.slugsec.club:18543 --ca ${IDENTITY_PKI_DIR}/ca.pem --probe-client account_portal --journal-container identity-kanidm-1
 
 Restart=always
 RestartSec=5s

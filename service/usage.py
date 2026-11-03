@@ -445,6 +445,7 @@ class Store:
                 raise ValueError("SSO subject key is missing")
 
             descriptor = os.open(key_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+
             with os.fdopen(descriptor, "wb") as stream:
                 stream.write(secrets.token_bytes(32))
                 stream.flush()
@@ -489,6 +490,7 @@ class Store:
             self._set("key_fingerprint", fingerprint)
 
         self.unix = unix_usage.UnixUsage(self.db, self.key)
+
         for name, pattern in (
             ("month", "%Y-%m"),
             ("day", "%Y-%m-%d"),
@@ -911,6 +913,7 @@ class Store:
 
         if started:
             beginning = max(month_start(datetime.fromtimestamp(started, ZONE)), cutoff)
+
             while beginning <= current:
                 months.add(beginning.strftime("%Y-%m"))
                 beginning = shift_month(beginning, 1)
@@ -980,6 +983,7 @@ class Store:
             }
 
             day = start
+
             for _ in range(elapsed_days):
                 label = day.strftime("%Y-%m-%d")
                 day_end = min((day + timedelta(days=1)).timestamp(), now)
@@ -1077,6 +1081,7 @@ class Store:
         }
 
         weekly_apps: dict[str, list[tuple[str, int, int]]] = {}
+
         for key, app_id, count, app_users in self.db.execute(
             "SELECT date(day,'-6 days','weekday 1'),app_id,count(*),count(DISTINCT subject) "
             "FROM activity_metrics WHERE at<=? GROUP BY 1,app_id",
@@ -1275,9 +1280,10 @@ def _write_export(output: Path, data: bytes, *, keep_unchanged: bool = False) ->
 
 def export(store: Store, output: Path, now: float) -> None:
     _write_export(output, store.metrics(now).encode())
-    _write_export(output.with_name("lookup.key"), store.key, keep_unchanged=True)
+    private = output.parent / "private"
+    _write_export(private / "lookup.key", store.key, keep_unchanged=True)
     _write_export(
-        output.with_name("people.json"),
+        private / "people.json",
         (json.dumps(store.people(now), separators=(",", ":")) + "\n").encode(),
     )
 
@@ -1286,6 +1292,7 @@ def export(store: Store, output: Path, now: float) -> None:
 def collector_lock(directory: Path) -> Generator[None, None, None]:
     path = directory / "collector.lock"
     descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+
     try:
         _private(path, 0o600)
         fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -1303,8 +1310,11 @@ def follow(
     native_url: str,
     ca: Path,
     probe_client: str,
+    journal_container: str | None = None,
 ) -> None:
-    if (container is None) == (journal_unit is None):
+    sources = [container, journal_unit, journal_container]
+
+    if sum(source is not None for source in sources) != 1:
         raise ValueError("Exactly one Kanidm log source is required")
 
     resume = store.resume(time.time())
@@ -1323,13 +1333,23 @@ def follow(
             container,
         ]
     else:
-        if journal_unit is None or JOURNAL_UNIT.fullmatch(journal_unit) is None:
-            raise ValueError("Invalid Kanidm journal unit")
+        if journal_unit is not None:
+            if JOURNAL_UNIT.fullmatch(journal_unit) is None:
+                raise ValueError("Invalid Kanidm journal unit")
+
+            journal_match = ["--unit", journal_unit]
+        else:
+            if (
+                journal_container is None
+                or CONTAINER.fullmatch(journal_container) is None
+            ):
+                raise ValueError("Invalid Kanidm container name")
+
+            journal_match = ["CONTAINER_NAME=" + journal_container]
 
         command = [
             "journalctl",
-            "--unit",
-            journal_unit,
+            *journal_match,
             "--output=json",
             "--follow",
             "--no-tail",
@@ -1360,6 +1380,7 @@ def follow(
 
         with selectors.DefaultSelector() as selector:
             selector.register(process.stdout, selectors.EVENT_READ)
+
             try:
                 while True:
                     clock = time.monotonic()
@@ -1397,7 +1418,9 @@ def follow(
 
                             try:
                                 transport = (
-                                    _journal_line(line) if journal_unit else line
+                                    _journal_line(line)
+                                    if journal_unit or journal_container
+                                    else line
                                 )
                                 parsed = read_line(transport, now)
 
@@ -1448,6 +1471,7 @@ def follow(
             finally:
                 if process.poll() is None:
                     process.terminate()
+
                     try:
                         process.wait(timeout=5)
                     except subprocess.TimeoutExpired:
@@ -1483,11 +1507,13 @@ def main() -> None:
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--container")
     source.add_argument("--journal-unit")
+    source.add_argument("--journal-container")
 
     options = parser.parse_args(namespace=Options())
 
     signal.signal(signal.SIGTERM, stop)
     store = Store(options.state)
+
     try:
         with collector_lock(options.state):
             store.heartbeat(time.time(), False)
@@ -1504,6 +1530,7 @@ def main() -> None:
                         native_url=options.native_url,
                         ca=options.ca,
                         probe_client=options.probe_client,
+                        journal_container=options.journal_container,
                     )
 
                 store.count_failure("failures")
