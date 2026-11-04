@@ -1,0 +1,31 @@
+--- a/server/lib/src/server/mod.rs
++++ b/server/lib/src/server/mod.rs
+@@ -1340,6 +1340,15 @@
+                 })
+                 .collect();
+             v
++        } else if value.syntax() == SyntaxType::ReferenceUuid {
++            let ur = value
++                .to_refer_single()
++                .ok_or(OperationError::InvalidValueState)?;
++            let nv = self.uuid_to_spn(ur)?;
++            Ok(vec![match nv {
++                Some(v) => v.to_proto_string_clone(),
++                None => uuid_to_proto_string(ur),
++            }])
+         } else if let Some(r_map) = value.as_oauthscopemap() {
+             let v: Result<Vec<_>, _> = r_map
+                 .iter()
+@@ -1392,6 +1401,12 @@
+                 })
+                 .collect();
+             v
++        } else if value.syntax() == SyntaxType::ReferenceUuid {
++            let ur = value
++                .to_refer_single()
++                .ok_or(OperationError::InvalidValueState)?;
++            let rdn = self.uuid_to_rdn(ur)?;
++            Ok(vec![format!("{rdn},{basedn}").into_bytes()])
+         // We have to special case ssh keys here as the proto form isn't valid for
+         // sss_ssh_authorized_keys to consume.
+         } else if let Some(key_iter) = value.as_sshpubkey_string_iter() {

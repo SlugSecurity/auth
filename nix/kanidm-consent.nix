@@ -4,25 +4,33 @@
   uiVersion ? null,
   portalUrl ? "https://my.slugsec.club",
 }:
-assert pkgs.kanidm_1_11.version == "1.11.2";
 let
-  consentPatch = ../service/branding/kanidm-1.11.2/consent-recipient.patch;
-  credentialPatch = ../service/branding/kanidm-1.11.2/credential-conflict.patch;
-  pageLoadPatch = ../service/branding/kanidm-1.11.2/page-load.patch;
-  usageEventsPatch = ../service/branding/kanidm-1.11.2/usage-events.patch;
-  themeScript = ../service/branding/kanidm-1.11.2/upstream-style.js;
+  base = import ./kanidm.nix { inherit pkgs; };
+  assets = ../service/branding/kanidm-1.12.0;
+  patchNames = [
+    "consent-recipient"
+    "credential-conflict"
+    "page-load"
+    "usage-events"
+    "admin-delete"
+    "reference-resolve"
+    "unix-directory"
+  ];
+  themeScript = assets + "/upstream-style.js";
   genericUiVersion = builtins.hashString "sha256" (
-    builtins.readFile pageLoadPatch + builtins.readFile themeScript
+    builtins.readFile (assets + "/page-load.patch") + builtins.readFile themeScript
   );
   interfaceScript = "<script\n\t\t\tsrc=\"/pkg/interface.js?v=((crate::https::cache_buster::get_cache_buster_key()))\"\n\t\t\tdefer></script>";
 
-  package = pkgs.kanidm_1_11.overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [
-      consentPatch
-      credentialPatch
-      pageLoadPatch
-      usageEventsPatch
-    ];
+  patchLabels = builtins.listToAttrs (
+    map (name: {
+      name = "identity.${name}.patch-sha256";
+      value = builtins.hashFile "sha256" (assets + "/${name}.patch");
+    }) patchNames
+  );
+
+  package = base.overrideAttrs (old: {
+    patches = (old.patches or [ ]) ++ map (name: assets + "/${name}.patch") patchNames;
 
     env =
       old.env
@@ -106,20 +114,22 @@ let
 
       Labels = {
         "com.kanidm.version" = package.version;
-        "identity.consent-recipient.patch-sha256" = builtins.hashFile "sha256" consentPatch;
-        "identity.credential-conflict.patch-sha256" = builtins.hashFile "sha256" credentialPatch;
-        "identity.page-load.patch-sha256" = builtins.hashFile "sha256" pageLoadPatch;
-        "identity.usage-events.patch-sha256" = builtins.hashFile "sha256" usageEventsPatch;
         "identity.usage-events.version" = "1";
         "identity.credential-update-compare.version" = "1";
         "org.opencontainers.image.version" = package.version;
         "org.opencontainers.image.source" = "https://github.com/kanidm/kanidm";
-        "org.opencontainers.image.revision" = "547933867e87da737e79d26942dc9261adaa5ee9";
+        "org.opencontainers.image.revision" = "a52b723ce8efb1f4d0a6bc2a2c36b4071f95317d";
         "org.opencontainers.image.licenses" = "MPL-2.0";
-      };
+      }
+      // patchLabels;
     };
   };
 in
 {
-  inherit package image;
+  inherit
+    base
+    package
+    image
+    patchLabels
+    ;
 }

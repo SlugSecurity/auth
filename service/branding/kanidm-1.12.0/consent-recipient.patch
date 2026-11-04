@@ -1,6 +1,6 @@
 --- a/server/core/src/https/views/oauth2.rs
 +++ b/server/core/src/https/views/oauth2.rs
-@@ -35,10 +35,17 @@
+@@ -39,10 +39,17 @@
  #[template(path = "oauth2_consent_request.html")]
  struct ConsentRequestView {
      client_name: String,
@@ -18,7 +18,7 @@
  }
  
  #[derive(Template, WebTemplate)]
-@@ -159,6 +166,7 @@
+@@ -163,6 +170,7 @@
              client_name,
              scopes: _,
              pii_scopes,
@@ -26,7 +26,7 @@
              consent_token,
          }) => {
              // We can just render the form now, the consent token has everything we need.
-@@ -166,6 +174,8 @@
+@@ -170,6 +178,8 @@
                  jar,
                  ConsentRequestView {
                      client_name,
@@ -67,7 +67,7 @@
  			<input type="hidden" id="redirect" name="redirect" value="(( redirect ))" />
 --- a/server/core/src/https/oauth2.rs
 +++ b/server/core/src/https/oauth2.rs
-@@ -200,6 +200,7 @@
+@@ -201,6 +201,7 @@
              client_name,
              scopes,
              pii_scopes,
@@ -77,7 +77,7 @@
              // Render a redirect to the consent page for the user to interact with
 --- a/server/core/src/actors/v1_read.rs
 +++ b/server/core/src/actors/v1_read.rs
-@@ -1369,7 +1369,26 @@
+@@ -1376,7 +1376,26 @@
              .ok();
  
          // Now we can send to the idm server for authorisation checking.
@@ -107,7 +107,7 @@
      #[instrument(
 --- a/server/lib/src/idm/oauth2.rs
 +++ b/server/lib/src/idm/oauth2.rs
-@@ -310,6 +310,7 @@
+@@ -321,6 +321,7 @@
          scopes: BTreeSet<String>,
          // Extra PII that may be requested
          pii_scopes: BTreeSet<String>,
@@ -115,7 +115,7 @@
          // The users displayname (?)
          // pub display_name: String,
          // The token we need to be given back to allow this to proceed
-@@ -2661,9 +2662,47 @@
+@@ -2733,9 +2734,47 @@
                  client_name: o2rs.displayname.clone(),
                  scopes: granted_scopes.into_iter().collect(),
                  pii_scopes,

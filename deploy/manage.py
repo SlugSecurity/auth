@@ -329,7 +329,7 @@ def validate_image(value: object, kind: str, architecture: str = "arm64") -> Non
     labels = json_object(json_object(metadata.get("Config", {})).get("Labels") or {})
 
     require(
-        labels.get("com.kanidm.version") == "1.11.2",
+        labels.get("com.kanidm.version") == "1.12.0",
         "Production image version does not match the supported release",
     )
 
@@ -355,21 +355,21 @@ def validate_image(value: object, kind: str, architecture: str = "arm64") -> Non
 
         from branding_config import branding_hash
 
-        for filename, label in (
-            ("consent-recipient.patch", "identity.consent-recipient.patch-sha256"),
-            (
-                "credential-conflict.patch",
-                "identity.credential-conflict.patch-sha256",
-            ),
-            ("page-load.patch", "identity.page-load.patch-sha256"),
-            ("usage-events.patch", "identity.usage-events.patch-sha256"),
+        for name in (
+            "consent-recipient",
+            "credential-conflict",
+            "page-load",
+            "usage-events",
+            "admin-delete",
+            "reference-resolve",
+            "unix-directory",
         ):
             expected = hashlib.sha256(
-                (ROOT / "service/branding/kanidm-1.11.2" / filename).read_bytes()
+                (ROOT / f"service/branding/kanidm-1.12.0/{name}.patch").read_bytes()
             ).hexdigest()
 
             require(
-                labels.get(label) == expected,
+                labels.get(f"identity.{name}.patch-sha256") == expected,
                 "Production image does not match the audited native patches",
             )
 

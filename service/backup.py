@@ -30,7 +30,7 @@ from contracts import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.11.2"
+VERSION = "1.12.0"
 SERVICES = ("portal", "access", "posix", "kanidm")
 TRANSIENT = (".lock", ".pid", ".log", "-wal", "-shm", "-journal", ".klock")
 COMPONENTS = {
@@ -239,9 +239,13 @@ def load_export(path: PathValue) -> tuple[JSONObject, JSONObject]:
         attrs = json_object(
             json_object(json_object(json_object(entry)["ent"])["V3"])["attrs"]
         )
-        identity = [
-            json_string(item) for item in json_array(json_object(attrs["uuid"])["UU"])
-        ]
+        identifier = json_object(attrs["uuid"])
+        identity = (
+            [json_string(identifier["US"])]
+            if "US" in identifier
+            else [json_string(item) for item in json_array(identifier["UU"])]
+        )
+
         require(
             len(identity) == 1
             and str(uuid.UUID(identity[0])) == identity[0]
@@ -729,6 +733,17 @@ class NativeDocker:
             and labels.get("identity.credential-update-compare.version") == "1",
             "Native image does not match the guarded backup version",
         )
+
+        for path in sorted(
+            (ROOT / "service/branding" / f"kanidm-{VERSION}").glob("*.patch")
+        ):
+            if path.stem.endswith("-tests"):
+                continue
+
+            require(
+                labels.get(f"identity.{path.stem}.patch-sha256") == digest(path),
+                "Native image does not match the audited native patches",
+            )
 
     def run(
         self,

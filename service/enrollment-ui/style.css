@@ -60,6 +60,17 @@ body.identity-auth {
   background-attachment: fixed;
 }
 
+body.identity-auth > footer {
+  position: fixed;
+  inset: auto 0 0 0;
+  background: transparent !important;
+}
+
+body.identity-auth > footer .text-muted,
+body.identity-auth > footer a {
+  color: rgba(255, 255, 255, 0.72) !important;
+}
+
 :root[data-bs-theme="dark"] body.identity-auth {
   --auth-button-primary: #236bdd;
   --auth-button-primary-hover: #195dc7;

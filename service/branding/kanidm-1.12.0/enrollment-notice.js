@@ -258,8 +258,6 @@
       notice.textContent = "Credentials saved. Sign in again";
       credentialsSaved = false;
     }
-
-    document.body.querySelector(":scope > footer")?.remove();
   }
 
   function simplifyLogin() {

@@ -1,5 +1,6 @@
 { pkgs, ... }:
 let
+  base = import ./kanidm.nix { inherit pkgs; };
   native =
     (import ./kanidm-consent.nix {
       inherit pkgs;
@@ -9,10 +10,10 @@ let
   package = pkgs.symlinkJoin {
     name = "kanidm-identity-${native.version}";
     inherit (native) version;
-    inherit (pkgs.kanidm_1_11) meta;
+    inherit (base) meta;
     paths = [
       native
-      pkgs.kanidm_1_11
+      base
     ];
 
     postBuild = ''

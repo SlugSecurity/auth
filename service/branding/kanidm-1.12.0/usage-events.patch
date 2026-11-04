@@ -1,6 +1,6 @@
 --- a/server/lib/src/idm/server.rs
 +++ b/server/lib/src/idm/server.rs
-@@ -118,6 +118,15 @@
+@@ -125,6 +125,15 @@
      pub(crate) oauth2rs: Oauth2ResourceServersReadTransaction,
  }
  
@@ -16,7 +16,7 @@
  pub struct IdmServerProxyWriteTransaction<'a> {
      // This does NOT take any read to the memory content, allowing safe
      // qs operations to occur through this interface.
-@@ -128,6 +137,7 @@
+@@ -135,6 +144,7 @@
      crypto_policy: &'a CryptoPolicy,
      webauthn: &'a Webauthn,
      pub(crate) oauth2rs: Oauth2ResourceServersWriteTransaction<'a>,
@@ -24,7 +24,7 @@
      pub(crate) applications: LdapApplicationsWriteTransaction<'a>,
  
      pub(crate) origin: &'a Url,
-@@ -299,6 +309,7 @@
+@@ -306,6 +316,7 @@
              crypto_policy: &self.crypto_policy,
              webauthn: &self.webauthn,
              oauth2rs: self.oauth2rs.write(),
@@ -32,7 +32,7 @@
              applications: self.applications.write(),
              origin: &self.origin,
              oauth2_client_providers: self.oauth2_client_providers.write(),
-@@ -2362,7 +2373,12 @@
+@@ -2370,7 +2381,12 @@
          self.oauth2_client_providers.commit();
  
          trace!("cred_update_session.commit");
@@ -48,17 +48,16 @@
  
 --- a/server/lib/src/idm/oauth2.rs
 +++ b/server/lib/src/idm/oauth2.rs
-@@ -6,7 +6,8 @@
- 
- use crate::idm::account::Account;
- use crate::idm::server::{
--    IdmServerProxyReadTransaction, IdmServerProxyWriteTransaction, IdmServerTransaction, Token,
-+    IdmServerProxyReadTransaction, IdmServerProxyWriteTransaction, IdmServerTransaction,
-+    OAuth2SignInEvent, Token,
- };
- use crate::prelude::*;
- use crate::server::keys::{
-@@ -193,6 +194,7 @@
+@@ -9,7 +9,7 @@
+         account::Account,
+         server::{
+             IdmServerProxyReadTransaction, IdmServerProxyWriteTransaction, IdmServerTransaction,
+-            Token,
++            OAuth2SignInEvent, Token,
+         },
+     },
+     prelude::*,
+@@ -204,6 +204,7 @@
      pub(crate) auth_time: Option<OffsetDateTime>,
      pub(crate) nonce: Option<String>,
      pub(crate) account_uuid: Uuid,
@@ -66,7 +65,7 @@
  }
  
  // == internal state formats that we encrypt and send.
-@@ -1588,6 +1590,7 @@
+@@ -1615,6 +1616,7 @@
              auth_time: code_xchg.auth_time,
              nonce: code_xchg.nonce,
              account_uuid: code_xchg.account_uuid,
@@ -74,7 +73,7 @@
          };
  
          self.generate_access_token_response(
-@@ -1729,6 +1732,7 @@
+@@ -1756,6 +1758,7 @@
                      auth_time,
                      nonce,
                      account_uuid,
@@ -82,7 +81,7 @@
                  };
  
                  self.generate_access_token_response(
-@@ -1850,6 +1854,7 @@
+@@ -1877,6 +1880,7 @@
              auth_time: None,
              account_uuid: apit.account_id,
              nonce: None,
@@ -90,7 +89,7 @@
          };
  
          self.generate_access_token_response(
-@@ -2178,6 +2183,21 @@
+@@ -2227,6 +2231,21 @@
                  admin_error!("Failed to persist OAuth2 session record {:?}", e);
                  Oauth2Error::ServerError(e)
              })?;
@@ -114,8 +113,8 @@
              access_token: access_token.to_string(),
 --- a/server/core/src/https/generic.rs
 +++ b/server/core/src/https/generic.rs
-@@ -11,7 +11,9 @@
- use super::ServerState;
+@@ -10,7 +10,9 @@
+ use super::{middleware::KOpId, views::constants::Urls, ServerState};
  
  pub async fn identity_capabilities() -> Json<serde_json::Value> {
 -    Json(serde_json::json!({ "credential_update_compare": 1 }))
@@ -127,11 +126,10 @@
  #[utoipa::path(
 --- a/server/core/src/actors/v1_read.rs
 +++ b/server/core/src/actors/v1_read.rs
-@@ -1076,6 +1076,27 @@
-             .and_then(|r| idm_auth.commit().map(|_| r));
+@@ -1084,6 +1084,27 @@
  
          security_info!(?res, "Sending result");
-+
+ 
 +        let client_id = uuae.ident.get_uuid();
 +        match &res {
 +            Ok(token)
@@ -152,6 +150,7 @@
 +            }
 +            _ => {}
 +        }
- 
++
          res
      }
+ 

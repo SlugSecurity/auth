@@ -16,7 +16,7 @@ let
     p.qrcode
   ]);
 
-  assets = ../service/branding/kanidm-1.11.2;
+  assets = ../service/branding/kanidm-1.12.0;
   nativeImageNames = [
     "favicon.png"
     "apple-touch-icon.png"
@@ -30,9 +30,9 @@ let
   ];
 
   script = pkgs.runCommand "identity-native-interface.js" { } ''
-    mkdir -p branding/kanidm-1.11.2 enrollment-ui
+    mkdir -p branding/kanidm-1.12.0 enrollment-ui
     cp ${../service/branding_config.py} branding_config.py
-    cp ${assets}/enrollment-notice.js branding/kanidm-1.11.2/
+    cp ${assets}/enrollment-notice.js branding/kanidm-1.12.0/
     cp ${../service/enrollment-ui/registration-notice.html} enrollment-ui/registration-notice.html
     ${pkgs.buildPackages.python3}/bin/python branding_config.py \
       ${pkgs.lib.escapeShellArg portalUrl} auth.slugsec.club > "$out"
@@ -88,23 +88,16 @@ let
 
       Labels = {
         "com.kanidm.version" = native.package.version;
-        "identity.consent-recipient.patch-sha256" = builtins.hashFile "sha256" (
-          assets + "/consent-recipient.patch"
-        );
-        "identity.credential-conflict.patch-sha256" = builtins.hashFile "sha256" (
-          assets + "/credential-conflict.patch"
-        );
-        "identity.page-load.patch-sha256" = builtins.hashFile "sha256" (assets + "/page-load.patch");
-        "identity.usage-events.patch-sha256" = builtins.hashFile "sha256" (assets + "/usage-events.patch");
         "identity.usage-events.version" = "1";
         "identity.credential-update-compare.version" = "1";
         "identity.production.origin" = "https://auth.slugsec.club";
         "identity.production.branding-sha256" = brandingHash;
         "org.opencontainers.image.version" = native.package.version;
         "org.opencontainers.image.source" = "https://github.com/kanidm/kanidm";
-        "org.opencontainers.image.revision" = "547933867e87da737e79d26942dc9261adaa5ee9";
+        "org.opencontainers.image.revision" = "a52b723ce8efb1f4d0a6bc2a2c36b4071f95317d";
         "org.opencontainers.image.licenses" = "MPL-2.0";
-      };
+      }
+      // native.patchLabels;
     };
   };
 
@@ -144,13 +137,16 @@ let
     "monitoring/prometheus/prometheus.yml"
     "service/branding/background.webp"
     "service/branding/slugsec-logo.png"
-    "service/branding/kanidm-1.11.2/LICENSE"
-    "service/branding/kanidm-1.11.2/upstream-style.js"
-    "service/branding/kanidm-1.11.2/enrollment-notice.js"
-    "service/branding/kanidm-1.11.2/consent-recipient.patch"
-    "service/branding/kanidm-1.11.2/credential-conflict.patch"
-    "service/branding/kanidm-1.11.2/page-load.patch"
-    "service/branding/kanidm-1.11.2/usage-events.patch"
+    "service/branding/kanidm-1.12.0/LICENSE"
+    "service/branding/kanidm-1.12.0/upstream-style.js"
+    "service/branding/kanidm-1.12.0/enrollment-notice.js"
+    "service/branding/kanidm-1.12.0/consent-recipient.patch"
+    "service/branding/kanidm-1.12.0/credential-conflict.patch"
+    "service/branding/kanidm-1.12.0/page-load.patch"
+    "service/branding/kanidm-1.12.0/usage-events.patch"
+    "service/branding/kanidm-1.12.0/admin-delete.patch"
+    "service/branding/kanidm-1.12.0/reference-resolve.patch"
+    "service/branding/kanidm-1.12.0/unix-directory.patch"
     "deploy/bootstrap.py"
     "deploy/certificates.py"
     "deploy/launcher.py"
@@ -160,25 +156,25 @@ let
     "deploy/oci/runtime.json"
     "deploy/oci/server.toml"
   ]
-  ++ map (name: "service/branding/kanidm-1.11.2/${name}") nativeImageNames;
+  ++ map (name: "service/branding/kanidm-1.12.0/${name}") nativeImageNames;
 
   app = pkgs.runCommand "identity-portal-source" { } (
     pkgs.lib.concatMapStringsSep "\n" (relative: ''
       install -D -m 0644 ${../. + "/${relative}"} "$out/app/${relative}"
     '') applicationFiles
     + ''
-      install -m 0644 ${pkgs.kanidm_1_11}/ui/hpkg/external/bootstrap.min.css "$out/app/service/enrollment-ui/bootstrap.min.css"
-      install -m 0644 ${pkgs.kanidm_1_11}/ui/hpkg/external/bootstrap.bundle.min.js "$out/app/service/enrollment-ui/bootstrap.bundle.min.js"
+      install -m 0644 ${native.base}/ui/hpkg/external/bootstrap.min.css "$out/app/service/enrollment-ui/bootstrap.min.css"
+      install -m 0644 ${native.base}/ui/hpkg/external/bootstrap.bundle.min.js "$out/app/service/enrollment-ui/bootstrap.bundle.min.js"
       chmod +x "$out/app/deploy/launcher.py"
     ''
   );
 
   portal = pkgs.dockerTools.buildLayeredImage {
     name = "identity/enrollment";
-    tag = "1.11.2";
+    tag = native.base.version;
     contents = [
       python
-      pkgs.kanidm_1_11
+      native.base
       pkgs.cacert
       pkgs.tzdata
       app
@@ -198,7 +194,7 @@ let
 
       WorkingDir = "/app/deploy";
       Env = [
-        "PATH=${python}/bin:${pkgs.kanidm_1_11}/bin:/bin"
+        "PATH=${python}/bin:${native.base}/bin:/bin"
         "PYTHONDONTWRITEBYTECODE=1"
         "PYTHONUNBUFFERED=1"
         "PYTHONTZPATH=${pkgs.tzdata}/share/zoneinfo"
@@ -211,7 +207,7 @@ let
       };
 
       Labels = {
-        "com.kanidm.version" = "1.11.2";
+        "com.kanidm.version" = native.base.version;
         "identity.production.origin" = "https://my.slugsec.club";
         "identity.credential-update-compare.version" = "1";
       };

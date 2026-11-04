@@ -710,7 +710,7 @@ def _mfa_ready(person: object, credential_status: object, policy: object) -> boo
         return False
 
     if "Passkey" in kind:
-        return False  # legacy primary webauthn cannot authenticate on 1.11.2
+        return False  # legacy primary webauthn cannot authenticate
 
     factors = kind.get("PasswordMfa")
 

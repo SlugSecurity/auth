@@ -6,6 +6,7 @@
     let
       system = "x86_64-linux";
       pkgs = import nixpkgs { inherit system; };
+      kanidm = import ./nix/kanidm.nix { inherit pkgs; };
 
       pythonRuntime = python: [
         python.flask
@@ -39,10 +40,10 @@
       };
 
       qualityShell = pkgs.mkShell {
-        IDENTITY_BOOTSTRAP_CSS = "${pkgs.kanidm_1_11}/ui/hpkg/external/bootstrap.min.css";
-        IDENTITY_BOOTSTRAP_JS = "${pkgs.kanidm_1_11}/ui/hpkg/external/bootstrap.bundle.min.js";
+        IDENTITY_BOOTSTRAP_CSS = "${kanidm}/ui/hpkg/external/bootstrap.min.css";
+        IDENTITY_BOOTSTRAP_JS = "${kanidm}/ui/hpkg/external/bootstrap.bundle.min.js";
         packages = [
-          pkgs.kanidm_1_11
+          kanidm
           pkgs.age
           pkgs.openssl
           pkgs.curl
@@ -64,7 +65,7 @@
           production = import ./deploy/images.nix { pkgs = targetPkgs; };
         in
         {
-          kanidm = targetPkgs.kanidm_1_11;
+          kanidm = targetConsent.base;
           kanidm-consent = targetConsent.package;
           kanidm-consent-image = targetConsent.image;
           kanidm-production-image = production.server;

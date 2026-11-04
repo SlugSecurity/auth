@@ -1,0 +1,61 @@
+--- a/server/core/templates/admin/admin_group_entry_partial.html
++++ b/server/core/templates/admin/admin_group_entry_partial.html
+@@ -8,7 +8,7 @@
+     <td class="font-monospace text-secondary d-none d-md-table-cell">(( group_uuid ))</td>
+     <td>
+         <form hx-swap="delete"
+-                hx-get="/ui/api/admin/group/(( group_uuid ))/remove"
++                hx-post="/ui/api/admin/group/(( group_uuid ))/remove"
+                 hx-confirm="Are you sure you wish to delete the group &quot;((group_name))&quot;?">
+             <button class="btn btn-tiny btn-danger" id="delete-group-button">Delete</button>
+         </form>
+--- a/server/core/src/https/views/admin/persons.rs
++++ b/server/core/src/https/views/admin/persons.rs
+@@ -241,10 +241,11 @@
+ pub(crate) async fn remove_person(
+     State(state): State<ServerState>,
+     Extension(kopid): Extension<KOpId>,
++    DomainInfo(domain_info): DomainInfo,
+     Path(person_id): Path<String>,
+     VerifiedClientInformation(client_auth_info): VerifiedClientInformation,
+ ) -> axum::response::Result<Response> {
+-    let _operation_result = state
++    state
+         .qe_w_ref
+         .scim_entry_id_delete(
+             client_auth_info.clone(),
+@@ -252,7 +253,8 @@
+             person_id,
+             EntryClass::Person,
+         )
+-        .await;
++        .await
++        .map_err(|op_err| HtmxError::new(&kopid, op_err, domain_info.clone()))?;
+     Ok((SavedToast {}).into_response())
+ }
+ 
+--- a/server/core/src/https/views/admin/groups.rs
++++ b/server/core/src/https/views/admin/groups.rs
+@@ -366,10 +366,11 @@
+ pub(crate) async fn remove_group(
+     State(state): State<ServerState>,
+     Extension(kopid): Extension<KOpId>,
++    DomainInfo(domain_info): DomainInfo,
+     Path(group_id): Path<String>,
+     VerifiedClientInformation(client_auth_info): VerifiedClientInformation,
+ ) -> axum::response::Result<Response> {
+-    let _operation_result = state
++    state
+         .qe_w_ref
+         .scim_entry_id_delete(
+             client_auth_info.clone(),
+@@ -377,7 +378,8 @@
+             group_id,
+             EntryClass::Group,
+         )
+-        .await;
++        .await
++        .map_err(|op_err| HtmxError::new(&kopid, op_err, domain_info.clone()))?;
+     Ok((SavedToast {}).into_response())
+ }
+ 
