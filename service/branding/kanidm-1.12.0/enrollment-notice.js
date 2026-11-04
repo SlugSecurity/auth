@@ -703,7 +703,7 @@
     if (!profile.querySelector(".identity-profile-help")) {
       const help = document.createElement("p");
       help.className = "identity-profile-help text-body-secondary mt-4";
-      help.textContent = "Contact infrastructure administration to change these details";
+      help.textContent = "Contact an administrator to change these details";
       profile.append(help);
     }
 

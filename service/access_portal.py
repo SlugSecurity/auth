@@ -540,7 +540,7 @@ def register(
         return path + ("?" + urllib.parse.urlencode(parameters) if parameters else "")
 
     def failure(
-        message: str = "Access is unavailable. Try again or contact infrastructure administration.",
+        message: str = "Access is unavailable. Try again or contact an administrator",
         status: int = 503,
         *,
         sign_in: bool = False,

@@ -730,7 +730,7 @@ def create_app(database: Path = DATABASE) -> Flask:
             session.pop("credential_setup", None)
             abort(
                 403,
-                "This account is not active. Contact infrastructure administration.",
+                "This account is not active. Contact an administrator",
             )
 
         return proof
@@ -827,8 +827,7 @@ def create_app(database: Path = DATABASE) -> Flask:
 
         if "MfaRequired" not in status.get("warnings", []):
             raise kanidm.CredentialValidationError(
-                "Your account requires another sign-in method. Contact infrastructure"
-                " administration."
+                "Your account requires another sign-in method. Contact an administrator"
             )
 
         status = kanidm.generate_totp(application["person_uuid"], context["native"])

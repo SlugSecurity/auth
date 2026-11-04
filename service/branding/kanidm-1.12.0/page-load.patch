@@ -432,3 +432,29 @@
                  profile_partial: cred_status_view,
              },
          )
+--- a/server/core/templates/login_mech_choose.html
++++ b/server/core/templates/login_mech_choose.html
+@@ -20,4 +20,6 @@
+ 		(% endfor %)
+ 	</ul>
+ </div>
++
++<p class="text-body-secondary mt-3">Lost MFA? Contact an administrator to request a reset</p>
+ (% endblock %)
+--- a/server/core/templates/login_totp.html
++++ b/server/core/templates/login_totp.html
+@@ -42,4 +42,6 @@
+ 		>Submit</button>
+ 	</div>
+ </form>
++
++<p class="text-body-secondary mt-3">Lost MFA? Contact an administrator to request a reset</p>
+ (% endblock %)
+--- a/server/core/templates/login_webauthn.html
++++ b/server/core/templates/login_webauthn.html
+@@ -29,4 +29,5 @@
+     (% endif %)
+ </div>
+ 
++<p class="text-body-secondary mt-3">Lost MFA? Contact an administrator to request a reset</p>
+ (% endblock %)
