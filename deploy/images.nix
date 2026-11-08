@@ -1,6 +1,6 @@
 { pkgs }:
 let
-  portalUrl = "https://my.slugsec.club";
+  portalUrl = "https://auth.slugsec.club";
 
   native = import ../nix/kanidm-consent.nix {
     inherit pkgs portalUrl;
@@ -91,6 +91,7 @@ let
         "identity.usage-events.version" = "1";
         "identity.credential-update-compare.version" = "1";
         "identity.production.origin" = "https://auth.slugsec.club";
+        "identity.production.service" = "kanidm";
         "identity.production.branding-sha256" = brandingHash;
         "org.opencontainers.image.version" = native.package.version;
         "org.opencontainers.image.source" = "https://github.com/kanidm/kanidm";
@@ -120,6 +121,7 @@ let
     "service/unix_usage.py"
     "service/operations.py"
     "service/posix_defaults.py"
+    "service/portal_shell.py"
     "service/runtime_view.py"
     "service/enrollment-ui/flow.js"
     "service/enrollment-ui/page.html"
@@ -208,7 +210,8 @@ let
 
       Labels = {
         "com.kanidm.version" = native.base.version;
-        "identity.production.origin" = "https://my.slugsec.club";
+        "identity.production.origin" = "https://auth.slugsec.club";
+        "identity.production.service" = "portal";
         "identity.credential-update-compare.version" = "1";
       };
     };

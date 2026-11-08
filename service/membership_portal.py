@@ -47,7 +47,9 @@ def register(
         return page(
             "membership_error",
             message=message,
-            action_url="/access/login?purpose=membership" if sign_in else "/membership",
+            action_url="/groups/login?purpose=membership"
+            if sign_in
+            else "/registration",
             action_label="Sign in again" if sign_in else "Registration",
         ), status
 
@@ -111,10 +113,10 @@ def register(
             membership_suspended=store.suspended(person_uuid),
         ), status
 
-    @app.get("/membership")
+    @app.get("/registration")
     def my_membership() -> ResponseReturnValue:
         if not session.get("member") and not session.get("membership_onboarding"):
-            return redirect("/access/login?purpose=membership")
+            return redirect("/groups/login?purpose=membership")
 
         try:
             person_uuid, profile = member()
@@ -122,7 +124,7 @@ def register(
         except access.AccessDenied as error:
             if str(error) in access_portal.SIGN_IN_ERRORS:
                 session.pop("member", None)
-                return redirect("/access/login?purpose=membership")
+                return redirect("/groups/login?purpose=membership")
 
             return failure(
                 "Sign in again to view your registration.", 403, sign_in=True
@@ -130,7 +132,7 @@ def register(
         except access.AccessUnavailable, RuntimeError, OSError, urllib.error.URLError:
             return failure("Registration is unavailable. Try again.")
 
-    @app.post("/membership")
+    @app.post("/registration")
     def submit_membership() -> ResponseReturnValue:
         csrf_check()
 
@@ -159,7 +161,7 @@ def register(
             except RuntimeError, OSError, urllib.error.URLError:
                 session["membership_message"] = "Registration saved. Access is pending."
 
-            return redirect("/membership", code=303)
+            return redirect("/registration", code=303)
         except membership.AlreadySubmitted:
             return failure("You have already submitted this registration.", 409)
         except access.AccessDenied:

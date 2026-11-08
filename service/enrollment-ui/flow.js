@@ -1,8 +1,4 @@
 (() => {
-  document.getElementById("signoutModal")?.addEventListener("hidden.bs.modal", () => {
-    document.getElementById("identity-account-menu-toggle")?.focus();
-  });
-
   const authLogin = document.body.dataset.authLogin;
   const localDateTime = new Intl.DateTimeFormat(undefined, {
     year: "numeric",
@@ -275,7 +271,7 @@
 
           try {
             const parameters = new URLSearchParams({ group: form.dataset.groupId, q: query });
-            const response = await fetch(`/access/members?${parameters}`, {
+            const response = await fetch(`/groups/members?${parameters}`, {
               credentials: "same-origin",
               headers: { Accept: "application/json" },
               signal: controller.signal,
@@ -896,7 +892,7 @@
       if (response.headers.get("content-type")?.includes("application/json")) {
         const result = await response.json();
 
-        if (result.redirect !== authLogin && result.redirect !== "/membership")
+        if (result.redirect !== authLogin && result.redirect !== "/registration")
           throw new Error("Unexpected destination");
 
         location.assign(result.redirect);

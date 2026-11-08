@@ -78,8 +78,13 @@
         current.textContent = shortIdentity(current.textContent.trim());
     }
 
-    for (const group of document.querySelectorAll('li[id^="personGroup"] > div.d-flex')) {
-      group.textContent = shortIdentity(group.textContent.trim());
+    for (const group of document.querySelectorAll('a[id^="personGroup"]')) {
+      for (const node of group.childNodes) {
+        if (node.nodeType !== Node.TEXT_NODE)
+          continue;
+
+        node.textContent = node.textContent.replace(/\S+/g, shortIdentity);
+      }
     }
 
     for (const input of document.querySelectorAll('#personspn[readonly], #personmanaged_by[readonly], #members input[name="member"][readonly]')) {
@@ -296,6 +301,8 @@
       if (password?.defaultValue && !form.dataset.identitySubmitted) {
         form.dataset.identitySubmitted = "true";
         form.requestSubmit();
+        form.addEventListener("submit", (event) => event.preventDefault());
+        form.querySelector('button[type="submit"]').disabled = true;
       } else if (password && !password.defaultValue) {
         const card = form.closest(".card");
 
@@ -732,7 +739,8 @@
       const active = url.origin === location.origin && (
         url.pathname === "/ui/profile"
           ? profilePaths.some((path) => location.pathname === path || location.pathname.startsWith(path + "/"))
-          : url.pathname === location.pathname || (adminLink && adminPage)
+          : url.pathname === location.pathname || (adminLink && adminPage) ||
+            (url.pathname === "/groups" && location.pathname.startsWith("/groups/"))
       );
       link.classList.toggle("active", active);
 

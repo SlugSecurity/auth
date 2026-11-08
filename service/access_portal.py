@@ -460,29 +460,9 @@ def validate_native_session(config: OIDCConfig, member: object) -> JSONObject:
         raise access.AccessDenied("native_session_invalid")
 
     if has_request_context():
-        g.account_name = account_display_name(claims)
+        g.account_uuid = subject
 
     return claims
-
-
-def account_display_name(claims: JSONObject) -> str:
-    for key in ("name", "preferred_username"):
-        value = claims.get(key)
-
-        if not isinstance(value, str) or not value.strip():
-            continue
-
-        if key == "name":
-            return value
-
-        username, separator, domain = value.partition("@")
-
-        if username and separator and domain.casefold() == container.DOMAIN.casefold():
-            return username
-
-        return value
-
-    return "Account"
 
 
 def validate_member(config: OIDCConfig, member: object) -> access.AccessSnapshot:
@@ -504,9 +484,9 @@ def register(
     @app.before_request
     def start_group_timing() -> None:
         if request.method == "GET" and request.path in {
-            "/access",
-            "/access/groups",
-            "/access/members",
+            "/groups",
+            "/groups/manage",
+            "/groups/members",
         }:
             g.group_request_started = time.perf_counter()
 
@@ -536,7 +516,7 @@ def register(
         if group:
             parameters["group"] = access.canonical_uuid(group)
 
-        path = "/access/login" if login else "/access"
+        path = "/groups/login" if login else "/groups"
         return path + ("?" + urllib.parse.urlencode(parameters) if parameters else "")
 
     def failure(
@@ -549,7 +529,7 @@ def register(
     ) -> tuple[str, int]:
         manage = (
             manage
-            or request.path.startswith("/access/groups")
+            or request.path.startswith("/groups/manage")
             or request.args.get("manage") == "1"
         )
         group = (
@@ -572,7 +552,7 @@ def register(
             action_url = groups_url(group)
             action_label = "Try again"
         else:
-            action_url, action_label = "/access", "Groups"
+            action_url, action_label = "/groups", "Groups"
 
         return page(
             "access_error",
@@ -597,7 +577,7 @@ def register(
         except operations.SAFE_FAILURES:
             app.logger.warning("Aggregate group event could not be recorded")
 
-    @app.get("/access/login")
+    @app.get("/groups/login")
     def access_login() -> ResponseReturnValue:
         selected = request.args.get("group")
 
@@ -664,7 +644,7 @@ def register(
             )
         except access.AccessDenied as error:
             if str(error) == "annual_registration_required":
-                return redirect("/membership")
+                return redirect("/registration")
 
             return failure(
                 "Group management requires a manager appointment and MFA.", 403
@@ -672,7 +652,7 @@ def register(
         except access.AccessUnavailable, OSError, ValueError, urllib.error.URLError:
             return failure()
 
-    @app.get("/access/callback")
+    @app.get("/groups/callback")
     def access_callback() -> ResponseReturnValue:
         flow = _flow(session.pop("member_flow", None))
 
@@ -705,7 +685,7 @@ def register(
             return failure(manage=flow.get("teams") is True, group=flow.get("group"))
         except access.AccessDenied as error:
             if str(error) == "annual_registration_required":
-                return redirect("/access/login?purpose=membership")
+                return redirect("/groups/login?purpose=membership")
 
             return failure(
                 "Sign-in could not be verified. Start again.",
@@ -735,12 +715,12 @@ def register(
         session["csrf"] = secrets.token_urlsafe(32)
         session["member"] = member
         return redirect(
-            "/membership"
+            "/registration"
             if flow.get("purpose") == "membership"
             else groups_url(flow.get("group"))
         )
 
-    @app.get("/access")
+    @app.get("/groups")
     def my_access(
         manage: bool = False,
         *,
@@ -959,14 +939,14 @@ def register(
         except access.AccessUnavailable, OSError, ValueError, urllib.error.URLError:
             return failure()
 
-    @app.post("/access/logout")
+    @app.post("/groups/logout")
     def access_logout() -> ResponseReturnValue:
         csrf_check()
         session.clear()
         rotate_session()
         return redirect(container.URL + "/ui/logout")
 
-    @app.get("/access/members")
+    @app.get("/groups/members")
     def search_members() -> ResponseReturnValue:
         try:
             actor, _ = member_check(teams=True)
@@ -983,11 +963,11 @@ def register(
         except access.AccessUnavailable, OSError, urllib.error.URLError:
             return jsonify(error="Member search is unavailable"), 503
 
-    @app.get("/access/groups")
+    @app.get("/groups/manage")
     def my_teams() -> ResponseReturnValue:
         return my_access(manage=True)
 
-    @app.post("/access/groups/<team_uuid>/<operation>")
+    @app.post("/groups/<team_uuid>/<operation>")
     def team_operation(team_uuid: str, operation: str) -> ResponseReturnValue:
         csrf_check()
 

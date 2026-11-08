@@ -20,6 +20,15 @@ from contracts import (
 )
 
 type PasswordMfa = Literal["Enabled", "Not configured", "Unknown"]
+CREDENTIAL_MINIMUMS = {
+    "any": "Any",
+    "external": "External",
+    "mfa": "MFA",
+    "passkey": "Passkey",
+    "attested_passkey": "Attested passkey",
+    "attested_residentkey": "Attested resident key",
+    "invalid": "Invalid",
+}
 
 
 class CredentialSummary(TypedDict):
@@ -47,6 +56,7 @@ class Person(TypedDict):
     gid: NotRequired[int | Literal["Unknown"]]
     shell: NotRequired[str]
     ssh_keys: NotRequired[int | Literal["Unknown"]]
+    credential_minimum: NotRequired[str]
 
 
 class Group(TypedDict):
@@ -59,6 +69,7 @@ class Group(TypedDict):
     parents: NotRequired[list[str]]
     posix: NotRequired[bool]
     gid: NotRequired[int | Literal["Unknown"]]
+    credential_minimum: NotRequired[str]
 
 
 class Membership(TypedDict):
@@ -277,6 +288,14 @@ def read_snapshot(value: object) -> Snapshot:
             "account": state,
         }
 
+        if "credential_minimum" in person:
+            minimum = json_string(person["credential_minimum"])
+
+            if minimum not in (*CREDENTIAL_MINIMUMS.values(), "Unknown"):
+                raise ValueError("Directory credential minimum is invalid")
+
+            record["credential_minimum"] = minimum
+
         if "password_mfa" in person:
             password_mfa = person["password_mfa"]
 
@@ -359,6 +378,14 @@ def read_snapshot(value: object) -> Snapshot:
             "description": json_string(group["description"]),
             "system": system,
         }
+
+        if "credential_minimum" in group:
+            minimum = json_string(group["credential_minimum"])
+
+            if minimum not in (*CREDENTIAL_MINIMUMS.values(), "Unknown", "Not set"):
+                raise ValueError("Directory credential minimum is invalid")
+
+            group_record["credential_minimum"] = minimum
 
         if "spn" in group:
             spn = _reference(group["spn"])
@@ -483,6 +510,18 @@ def _gid_number(attrs: NativeAttrs) -> int | Literal["Unknown"]:
     return int(values[0]) if values else "Unknown"
 
 
+def _credential_minimum(attrs: NativeAttrs) -> str:
+    if "account_policy" not in attrs["class"]:
+        return "Not set"
+
+    values = attrs.get("credential_type_minimum", ["any"])
+
+    if len(values) != 1:
+        return "Unknown"
+
+    return CREDENTIAL_MINIMUMS.get(values[0], "Unknown")
+
+
 def snapshot(
     backend: access.Directory,
     now: float | None = None,
@@ -506,6 +545,10 @@ def snapshot(
     credential_summaries = (
         credentials.summaries(backend, people, now) if credentials is not None else {}
     )
+    minimums = {
+        identifier: _credential_minimum(attrs) for identifier, attrs in groups.items()
+    }
+    strength = tuple(CREDENTIAL_MINIMUMS.values())
 
     for identifier, attrs in sorted(groups.items(), key=lambda item: item[1]["name"]):
         descriptions = attrs.get("description", [])
@@ -521,6 +564,7 @@ def snapshot(
             or "system" in attrs["class"],
             "spn": _reference(_single(attrs, "spn")),
             "posix": "posixgroup" in attrs["class"],
+            "credential_minimum": minimums[identifier],
         }
         managers = attrs.get("entry_managed_by", [])
 
@@ -570,12 +614,21 @@ def snapshot(
         elif valid_from is not None and valid_from > now:
             account = "Not yet valid"
 
+        inherited_minimums = [
+            minimums[group] for group in effective if minimums[group] != "Not set"
+        ]
+        minimum = "Unknown"
+
+        if "Unknown" not in inherited_minimums:
+            minimum = max(inherited_minimums, key=strength.index, default="Any")
+
         person: Person = {
             "uuid": identifier,
             "username": attrs["name"][0],
             "name": _single(attrs, "displayname"),
             "email": next(iter(attrs.get("mail", [])), ""),
             "account": account,
+            "credential_minimum": minimum,
         }
 
         if "posixaccount" in attrs.get("class", []):

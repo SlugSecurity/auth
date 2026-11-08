@@ -58,6 +58,7 @@ import enrollment_kanidm as kanidm
 import membership
 import membership_portal
 import operations
+import portal_shell
 from contracts import (
     ProductionRuntime,
     is_list,
@@ -316,6 +317,7 @@ class ServerSession(CallbackDict[str, object], SessionMixin):
     ) -> None:
         if isinstance(items, SessionItems):
             items = {key: items[key] for key in list(items.keys())}
+
         super().update(items, **kwargs)
 
 
@@ -446,6 +448,30 @@ def create_app(database: Path = DATABASE) -> Flask:
     app.session_interface = SQLiteSessions()
 
     @app.before_request
+    def canonical_pages() -> Response | None:
+        paths = {"/access": "/groups", "/membership": "/registration"}
+        path = request.path
+        destination = paths.get(path)
+
+        if path == "/access/groups":
+            destination = "/groups/manage"
+        elif path.startswith("/access/groups/"):
+            destination = "/groups/" + path.removeprefix("/access/groups/")
+        elif path.startswith("/access/"):
+            destination = "/groups/" + path.removeprefix("/access/")
+
+        if destination is None:
+            if request.host.split(":", 1)[0] != "my.slugsec.club":
+                return None
+
+            destination = path
+
+        query = request.query_string.decode("latin1")
+        destination += "?" + query if query else ""
+
+        return redirect(BASE_URL + destination, code=308)
+
+    @app.before_request
     def private_operations() -> None:
         if not isinstance(container, ProductionRuntime) or not (
             request.path in {"/ready", "/operations"}
@@ -538,23 +564,11 @@ def create_app(database: Path = DATABASE) -> Flask:
         session = current_session()
         csrf = session.setdefault("csrf", secrets.token_urlsafe(32))
         membership_identity = values.get("membership_identity")
-        account_name = (
-            membership_identity.get("name")
-            if is_object_dict(membership_identity)
-            else None
-        )
-
-        if not account_name:
-            account_name = g.get("account_name", "Account")
-
-        return render_template(
+        content = render_template(
             "page.html",
             page=page,
             csrf=csrf,
-            auth_title=branding.AUTH_TITLE,
-            tagline=branding.TAGLINE,
             auth_login_url=container.URL + "/ui/login",
-            account_name=account_name,
             credentials_url=container.URL + "/ui/update_credentials",
             identity=session.get("identity"),
             google_username=username_from_email(
@@ -563,6 +577,33 @@ def create_app(database: Path = DATABASE) -> Flask:
                 else ""
             ),
             **values,
+        )
+        titles = {
+            "access": "Groups",
+            "access_error": "Groups",
+            "membership": "Registration",
+            "membership_error": "Registration",
+            "join": "Create an account",
+            "profile": "Create an account",
+            "existing_account": "Existing account",
+            "recover": "Recover your account",
+            "setup": "Set up your account",
+            "error": "Account error",
+        }
+        subject = (
+            membership_identity.get("uuid")
+            if is_object_dict(membership_identity)
+            else g.get("account_uuid")
+        )
+        title = "Recover your account" if values.get("recovery") else titles[page]
+
+        return portal_shell.render(
+            content,
+            title + " · " + branding.AUTH_TITLE,
+            account=page
+            in {"access", "access_error", "membership", "membership_error"},
+            bearer=request.cookies.get("bearer"),
+            subject=subject if isinstance(subject, str) else None,
         )
 
     def csrf_check() -> None:
@@ -906,7 +947,7 @@ def create_app(database: Path = DATABASE) -> Flask:
             event("recovery_completed")
 
         session.pop("recovery_proof", None)
-        return login_response("/membership" if context["mode"] == "enroll" else None)
+        return login_response("/registration" if context["mode"] == "enroll" else None)
 
     @app.after_request
     def headers(response: Response) -> Response:
@@ -948,19 +989,27 @@ def create_app(database: Path = DATABASE) -> Flask:
             app.logger.error("Operational event could not be saved")
 
     def error_page(message: str, status: int) -> tuple[str, int]:
-        for path, kind, label in (
-            ("/access", "access_error", "Groups"),
-            ("/membership", "membership_error", "Registration"),
+        if request.path in {"/operations", "/ready"} or request.path.startswith(
+            "/operations/"
         ):
-            if request.path == path or request.path.startswith(path + "/"):
-                return page(
-                    kind,
-                    message=message,
-                    action_url=path,
-                    action_label=label,
-                ), status
+            return message, status
 
-        return page("error", message=message), status
+        try:
+            for path, kind, label in (
+                ("/groups", "access_error", "Groups"),
+                ("/registration", "membership_error", "Registration"),
+            ):
+                if request.path == path or request.path.startswith(path + "/"):
+                    return page(
+                        kind,
+                        message=message,
+                        action_url=path,
+                        action_label=label,
+                    ), status
+
+            return page("error", message=message), status
+        except portal_shell.LayoutUnavailable, portal_shell.IdentityChanged:
+            return "The request could not be completed. Try again", status
 
     @app.errorhandler(400)
     @app.errorhandler(403)
@@ -977,6 +1026,19 @@ def create_app(database: Path = DATABASE) -> Flask:
     def unavailable(error: RuntimeError | OSError) -> tuple[str, int]:
         app.logger.error("Enrollment operation failed, %s", type(error).__name__)
         return error_page("This service is unavailable. Try again.", 503)
+
+    @app.errorhandler(portal_shell.LayoutUnavailable)
+    def layout_unavailable(_error: portal_shell.LayoutUnavailable) -> tuple[str, int]:
+        return "Account pages are unavailable. Try again", 503
+
+    @app.errorhandler(portal_shell.IdentityChanged)
+    def identity_changed(_error: portal_shell.IdentityChanged) -> Response:
+        current_session().pop("member", None)
+        return redirect(
+            "/groups/login?purpose=membership"
+            if request.path == "/registration"
+            else "/groups/login"
+        )
 
     @app.get("/assets/<name>")
     def assets(name: str) -> Response:
@@ -1282,7 +1344,7 @@ def create_app(database: Path = DATABASE) -> Flask:
                 "uuid": application["person_uuid"],
                 "expires_at": time.time() + 1800,
             }
-            return redirect("/membership")
+            return redirect("/registration")
 
         return setup_page(application)
 
@@ -1497,6 +1559,7 @@ def create_app(database: Path = DATABASE) -> Flask:
 
                     if key == "heard_about":
                         codes = [code for code in codes if code not in detailed_sources]
+
                     labels = dict(membership.OPTIONS[key])
                     member[key] = ", ".join(labels[code] for code in codes if code)
 

@@ -20,7 +20,7 @@ from contracts import JSONObject, is_object_dict, json_object, json_string, nati
 
 DOMAIN: str = "auth.slugsec.club"
 URL: str = "https://auth.slugsec.club"
-PORTAL_URL: str = "https://my.slugsec.club"
+PORTAL_URL: str = "https://auth.slugsec.club"
 ROOT = Path(__file__).resolve().parents[1]
 
 

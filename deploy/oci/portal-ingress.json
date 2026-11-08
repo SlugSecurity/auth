@@ -1,0 +1,18 @@
+[
+  {
+    "hostname": "auth.slugsec.club",
+    "path": "^/(?:operations|ready)(?:/|$)",
+    "service": "http_status:404"
+  },
+  {
+    "hostname": "auth.slugsec.club",
+    "path": "^/(?:groups|registration|join|recover|setup|google|assets|health|access|membership)(?:/|$)",
+    "service": "https://127.0.0.1:18643",
+    "originRequest": {
+      "caPool": "/etc/identity/pki/ca.pem",
+      "httpHostHeader": "auth.slugsec.club",
+      "noTLSVerify": false,
+      "originServerName": "portal"
+    }
+  }
+]

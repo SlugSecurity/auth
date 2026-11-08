@@ -138,7 +138,7 @@ body.identity-auth .card p {
 body.identity-auth .shell {
   width: min(100% - 2rem, 36rem);
   margin: 0 auto;
-  padding: 2rem 0 1rem;
+  padding: 2rem 0 4.5rem;
 }
 
 body.identity-auth .masthead {
@@ -268,22 +268,6 @@ body.identity-auth .consent-json pre {
   overflow: auto;
 }
 
-body.identity-auth .skip-link {
-  position: fixed;
-  top: 0.5rem;
-  left: 0.5rem;
-  transform: translateY(-200%);
-  padding: 0.6rem 1rem;
-  background: var(--surface);
-  border: 2px solid var(--bs-primary);
-  border-radius: 0.3rem;
-  z-index: 10;
-}
-
-body.identity-auth .skip-link:focus {
-  transform: translateY(0);
-}
-
 body.identity-account {
   --background: var(--bs-body-bg);
   --surface: var(--bs-body-bg);
@@ -299,31 +283,28 @@ body.identity-account {
   min-height: 100svh;
 }
 
-body.identity-account .account-header-inner,
 body.identity-account .account-shell {
   width: 100%;
   padding-right: 12px;
   padding-left: 12px;
+  padding-bottom: 3rem;
   margin-right: auto;
   margin-left: auto;
 }
 
 @media (min-width: 992px) {
-  body.identity-account .account-header-inner,
   body.identity-account .account-shell {
     max-width: 960px;
   }
 }
 
 @media (min-width: 1200px) {
-  body.identity-account .account-header-inner,
   body.identity-account .account-shell {
     max-width: 1140px;
   }
 }
 
 @media (min-width: 1400px) {
-  body.identity-account .account-header-inner,
   body.identity-account .account-shell {
     max-width: 1320px;
   }
@@ -370,65 +351,8 @@ body.identity-account .btn {
   text-decoration: none;
 }
 
-body.identity-account .skip-link {
-  position: fixed;
-  top: 0.5rem;
-  left: 0.5rem;
-  transform: translateY(-200%);
-  padding: 0.375rem 0.75rem;
-  background: var(--surface);
-  border: 2px solid var(--link);
-  z-index: 20;
-}
-
-body.identity-account .skip-link:focus {
-  transform: translateY(0);
-}
-
 body.identity-account [hidden] {
   display: none !important;
-}
-
-body.identity-account .account-header {
-  background: var(--tertiary);
-  padding: 0.5rem 0;
-  margin-bottom: 1.5rem;
-}
-
-body.identity-account .account-header-inner {
-  justify-content: space-between;
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  flex-wrap: wrap;
-}
-
-body.identity-account .account-nav {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0;
-}
-
-body.identity-account .account-nav-personal {
-  display: flex;
-  align-items: center;
-  margin-left: auto;
-}
-
-body.identity-account .account-nav a.nav-link {
-  padding: 0.5rem;
-  color: var(--muted);
-  text-decoration: none;
-}
-
-body.identity-account .account-nav a.nav-link:hover {
-  color: var(--text);
-}
-
-body.identity-account .account-shell {
-  padding-bottom: 3rem;
 }
 
 body.identity-account .account-page-heading h1 {
@@ -1018,27 +942,6 @@ body.identity-account .registration-submit {
   }
 }
 
-@media (max-width: 767.98px) {
-  body.identity-account .account-nav.collapse:not(.show) {
-    display: none;
-  }
-
-  body.identity-account .account-nav.show {
-    display: block;
-    flex-basis: 100%;
-  }
-
-  body.identity-account .account-nav-personal {
-    display: block;
-    margin-left: 0;
-  }
-
-  body.identity-account .account-nav a.nav-link {
-    display: block;
-    padding-left: 0;
-  }
-}
-
 main.container-lg > .row > .col-md-3:has(.card img.oauth2-img#account_portal) {
   display: none;
 }
@@ -1104,8 +1007,7 @@ main.container-lg > .row > .col-md-3 > .card:has(img.oauth2-img) {
 }
 
 .identity-account-navbar .navbar-collapse,
-.identity-account-navbar .identity-account-links,
-.identity-account-navbar .account-nav-personal {
+.identity-account-navbar .identity-account-links {
   min-width: 0;
 }
 
@@ -1156,10 +1058,6 @@ main.container-lg > .row > .col-md-3 > .card:has(img.oauth2-img) {
   color: var(--bs-body-color);
 }
 
-body.identity-account .account-nav a.nav-link[aria-current="page"] {
-  color: var(--text);
-}
-
 @media (max-width: 767.98px) {
   .identity-account-navbar .account-nav-separator {
     display: none;
@@ -1168,4 +1066,8 @@ body.identity-account .account-nav a.nav-link[aria-current="page"] {
   .identity-account-navbar .identity-account-links {
     align-items: stretch;
   }
+}
+
+body.identity-auth .account-layout {
+  display: block;
 }

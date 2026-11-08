@@ -166,7 +166,7 @@
                  <li>
 -                    <a class="nav-link" href="#" data-bs-toggle="modal"
 -                        data-bs-target="#signoutModal">Sign out</a>
-+                    <a class="nav-link" href="__IDENTITY_PORTAL_URL__/access"
++                    <a class="nav-link" href="__IDENTITY_PORTAL_URL__/groups"
 +                        data-identity-link="access" data-identity-navigation>Groups</a>
 +                </li>
 +                <li class="account-nav-separator" aria-hidden="true"></li>
@@ -186,7 +186,7 @@
 +                                <span data-feather="file"></span>Profile</a>
 +                        </li>
 +                        <li>
-+                            <a class="dropdown-item" href="__IDENTITY_PORTAL_URL__/membership"
++                            <a class="dropdown-item" href="__IDENTITY_PORTAL_URL__/registration"
 +                                data-identity-link="membership" data-identity-navigation>Registration</a>
 +                        </li>
 +                        <li><hr class="dropdown-divider" /></li>

@@ -599,6 +599,7 @@ def _group_details(
             ("SPN", group.get("spn", "Unknown")),
             ("Description", group["description"] or "Not provided"),
             ("System group", "Yes" if group["system"] else "No"),
+            ("Credential minimum", group.get("credential_minimum", "Unknown")),
             ("Entry manager", label(manager) if manager is not None else "Unknown"),
             (
                 "Managed groups",
@@ -698,6 +699,7 @@ def directory_dashboard(
             ("Name", person["name"] or "Not provided"),
             ("Preferred name", registration.get("preferred_name") or missing),
             ("Email", person["email"] or "Not provided"),
+            ("Credential minimum", person.get("credential_minimum", "Unknown")),
             ("Password MFA", person.get("password_mfa", "Unknown")),
             ("Passkeys", str(person.get("passkeys", "Unknown"))),
             (

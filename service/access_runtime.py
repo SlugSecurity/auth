@@ -66,7 +66,7 @@ STATUS = DIRECTORY / "status.json"
 SERVICE = native_name("membership_controller", container)
 WORKERS = native_name("membership_controllers", container)
 CLIENT = native_name("account_portal", container)
-CALLBACK = container.PORTAL_URL + "/access/callback"
+CALLBACK = container.PORTAL_URL + "/groups/callback"
 
 
 def membership_store() -> membership.MembershipStore:
@@ -84,7 +84,7 @@ def _request_membership() -> _RequestMembership | None:
     if (
         not has_request_context()
         or request.method != "GET"
-        or request.path not in {"/access", "/access/groups", "/access/members"}
+        or request.path not in {"/groups", "/groups/manage", "/groups/members"}
     ):
         return None
 
@@ -573,7 +573,7 @@ def bootstrap() -> JSONObject:
                 "create",
                 CLIENT,
                 "My SlugSec access",
-                container.PORTAL_URL + "/access",
+                container.PORTAL_URL + "/groups",
             )
             container.cli("system", "oauth2", "add-redirect-url", CLIENT, CALLBACK)
             container.cli("system", "oauth2", "enable-strict-redirect-url", CLIENT)
@@ -597,7 +597,7 @@ def bootstrap() -> JSONObject:
         if (
             "oauth2_resource_server_basic" not in client.get("class", [])
             or client.get("oauth2_rs_origin_landing")
-            != [container.PORTAL_URL + "/access"]
+            != [container.PORTAL_URL + "/groups"]
             or client.get("oauth2_rs_origin") != [CALLBACK]
             or client.get("oauth2_strict_redirect_uri") != ["true"]
             or client.get("oauth2_allow_insecure_client_disable_pkce", ["false"])

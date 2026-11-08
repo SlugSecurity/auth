@@ -333,8 +333,11 @@ def validate_image(value: object, kind: str, architecture: str = "arm64") -> Non
         "Production image version does not match the supported release",
     )
 
-    origin = (
-        "https://auth.slugsec.club" if kind == "kanidm" else "https://my.slugsec.club"
+    origin = "https://auth.slugsec.club"
+
+    require(
+        labels.get("identity.production.service") == kind,
+        "Production image service does not match the deployment",
     )
 
     require(
@@ -485,7 +488,7 @@ def validate(config: Mapping[str, str], deadline: float | None = None) -> None:
     require(
         client.get("client_id")
         and client.get("client_secret")
-        and "https://my.slugsec.club/google/callback"
+        and "https://auth.slugsec.club/google/callback"
         in json_array(client.get("redirect_uris", [])),
         "Google web client must register the production enrollment callback",
     )

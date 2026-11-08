@@ -2,7 +2,7 @@
   pkgs,
   container ? true,
   uiVersion ? null,
-  portalUrl ? "https://my.slugsec.club",
+  portalUrl ? "https://auth.slugsec.club",
 }:
 let
   base = import ./kanidm.nix { inherit pkgs; };

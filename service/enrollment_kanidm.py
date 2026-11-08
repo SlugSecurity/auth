@@ -150,10 +150,7 @@ WORKERS = native_name("enrollment_workers", container)
 AUTHORIZER = native_name("authorization_reader", container)
 PRIVILEGED_POLICY = native_name("privileged_accounts", container)
 HIGH_PRIVILEGE = "idm_high_privilege"
-PRIVILEGED_ROLE_GROUPS = (
-    OFFICERS,
-    "team_ctf_leads",
-)
+PRIVILEGED_ROLE_GROUPS = (OFFICERS,)
 AUTHORIZATION_READ_ROLES = (
     "idm_people_admins",
     "idm_access_control_admins",
@@ -353,7 +350,7 @@ def authorization_read_api(
     if (
         not has_request_context()
         or request.method != "GET"
-        or request.path not in {"/access", "/access/groups", "/access/members"}
+        or request.path not in {"/groups", "/groups/manage", "/groups/members"}
     ):
         return container.api(path, token)
 

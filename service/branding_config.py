@@ -13,7 +13,7 @@ OVERLAY = BACKGROUND.parent / "kanidm-1.12.0"
 def native_script(portal_url: str, identity_domain: str) -> bytes:
     notice = (UI / "registration-notice.html").read_text()
     notice = notice.replace(
-        "{{ registration_url }}", escape(portal_url + "/membership", quote=True)
+        "{{ registration_url }}", escape(portal_url + "/registration", quote=True)
     )
     overlay = (OVERLAY / "enrollment-notice.js").read_text()
     overlay = overlay.replace("__IDENTITY_PORTAL_URL__", json.dumps(portal_url))
