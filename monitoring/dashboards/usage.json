@@ -1158,7 +1158,7 @@
                       },
                       {
                         "id": "custom.width",
-                        "value": 100
+                        "value": 96
                       }
                     ]
                   },
@@ -1202,8 +1202,8 @@
                         "value": true
                       },
                       {
-                        "id": "custom.width",
-                        "value": 118
+                        "id": "custom.minWidth",
+                        "value": 124
                       }
                     ]
                   },
@@ -1218,8 +1218,8 @@
                         "value": "string"
                       },
                       {
-                        "id": "custom.width",
-                        "value": 140
+                        "id": "custom.minWidth",
+                        "value": 144
                       }
                     ]
                   },
@@ -1234,8 +1234,8 @@
                         "value": true
                       },
                       {
-                        "id": "custom.width",
-                        "value": 110
+                        "id": "custom.minWidth",
+                        "value": 200
                       }
                     ]
                   }
@@ -1370,7 +1370,7 @@
                         },
                         "x": 0,
                         "y": 0,
-                        "width": 18,
+                        "width": 13,
                         "height": 8
                       }
                     },
@@ -1383,7 +1383,7 @@
                         },
                         "x": 0,
                         "y": 8,
-                        "width": 18,
+                        "width": 13,
                         "height": 10
                       }
                     },
@@ -1394,9 +1394,9 @@
                           "kind": "ElementReference",
                           "name": "panel-12"
                         },
-                        "x": 18,
+                        "x": 13,
                         "y": 0,
-                        "width": 6,
+                        "width": 11,
                         "height": 18
                       }
                     }

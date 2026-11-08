@@ -304,8 +304,8 @@
                         "value": "string"
                       },
                       {
-                        "id": "custom.width",
-                        "value": 170
+                        "id": "custom.minWidth",
+                        "value": 144
                       }
                     ]
                   },
@@ -320,7 +320,7 @@
                         "value": "string"
                       },
                       {
-                        "id": "custom.width",
+                        "id": "custom.minWidth",
                         "value": 160
                       }
                     ]
@@ -333,7 +333,7 @@
                     "properties": [
                       {
                         "id": "custom.minWidth",
-                        "value": 110
+                        "value": 200
                       }
                     ]
                   }

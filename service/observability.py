@@ -520,6 +520,12 @@ def _display_time(value: str | int) -> str:
     return instant.strftime("%B %-d, %Y, %-I:%M %p %Z")
 
 
+def _user_label(person: directory.Person) -> str:
+    name = person["name"].strip()
+    username = person["username"]
+    return f"{name} ({username})" if name else username
+
+
 def _activity_app(login: AppLogin, readers: dict[str, str]) -> str:
     if login.get("kind") != "unix_credential":
         return login["app"]
@@ -548,8 +554,7 @@ def _group_details(
     groups: dict[str, directory.Group], people: dict[str, directory.Person]
 ) -> dict[str, list[tuple[str, str]]]:
     labels = {
-        identifier: person["name"] + " (" + person["username"] + ")"
-        for identifier, person in people.items()
+        identifier: _user_label(person) for identifier, person in people.items()
     } | {identifier: group["name"] for identifier, group in groups.items()}
     references = {identifier: identifier for identifier in labels} | {
         group["spn"]: identifier
@@ -645,10 +650,7 @@ def directory_dashboard(
     people = {person["uuid"]: person for person in data["people"]}
     groups = {group["uuid"]: group for group in data["groups"]}
     registrations = {member["person_uuid"]: member for member in members or []}
-    names = {
-        identifier: person["name"] + " (" + person["username"] + ")"
-        for identifier, person in people.items()
-    }
+    names = {identifier: _user_label(person) for identifier, person in people.items()}
 
     choices: list[JSONValue] = [
         {
@@ -726,7 +728,7 @@ def directory_dashboard(
                 [
                     "person:" + identifier,
                     login["at"] * 1000,
-                    person["username"],
+                    names[identifier],
                     _activity_app(login, readers or {}),
                     _activity_result(login),
                 ]
@@ -921,7 +923,7 @@ def write_private_dashboards(
         recent = [
             [
                 login["at"] * 1000,
-                people[login["person_uuid"]]["username"],
+                _user_label(people[login["person_uuid"]]),
                 _activity_app(login, {}),
                 _activity_result(login),
             ]
@@ -1021,7 +1023,7 @@ def write_private_dashboards(
             [
                 login.get("client_id"),
                 login["at"] * 1000,
-                people[login["person_uuid"]]["username"],
+                _user_label(people[login["person_uuid"]]),
                 readers.get(login.get("client_id") or "", "Unknown"),
                 _activity_result(login),
             ]
