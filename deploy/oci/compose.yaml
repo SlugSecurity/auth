@@ -257,6 +257,13 @@ services:
 
     volumes:
       - type: bind
+        source: ../../monitoring
+        target: ${IDENTITY_OBSERVER_MONITORING_PATH:-/app/monitoring}
+        read_only: true
+        bind:
+          create_host_path: false
+
+      - type: bind
         source: ${IDENTITY_PORTAL_STATE_DIR:?Set private portal state}/metrics/observer
         target: /run/observer
         read_only: true

@@ -54,6 +54,7 @@ PATH_KEYS = (
     "IDENTITY_USAGE_STATE_DIR",
     "IDENTITY_USAGE_EXPORT_DIR",
 )
+OBSERVER_MONITORING_KEY = "IDENTITY_OBSERVER_MONITORING_PATH"
 
 
 @dataclass
@@ -82,7 +83,8 @@ def environment(path: str | Path) -> dict[str, str]:
         )
 
         require(
-            key in {*IMAGE_KEYS, *PATH_KEYS, "IDENTITY_TUNNEL_ID"},
+            key
+            in {*IMAGE_KEYS, *PATH_KEYS, OBSERVER_MONITORING_KEY, "IDENTITY_TUNNEL_ID"},
             "Deployment environment has an unsupported field",
         )
 
@@ -96,8 +98,20 @@ def environment(path: str | Path) -> dict[str, str]:
         value[key] = item
 
     require(
-        set(value) == {*IMAGE_KEYS, *PATH_KEYS, "IDENTITY_TUNNEL_ID"},
+        set(value) - {OBSERVER_MONITORING_KEY}
+        == {*IMAGE_KEYS, *PATH_KEYS, "IDENTITY_TUNNEL_ID"},
         "Deployment environment fields are incomplete",
+    )
+
+    container_target = value.get(OBSERVER_MONITORING_KEY)
+
+    require(
+        container_target is None
+        or (
+            Path(container_target).is_absolute()
+            and ".." not in Path(container_target).parts
+        ),
+        "The observer monitoring mount target must be an absolute path",
     )
 
     require(
