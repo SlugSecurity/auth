@@ -14,7 +14,7 @@ import tarfile
 import tempfile
 import tomllib
 import uuid
-from collections.abc import Generator, Sequence
+from collections.abc import Generator, Iterator, Sequence
 from contextlib import AbstractContextManager, closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
@@ -519,15 +519,11 @@ def check_registry(
     }
 
 
-def copy_tree(
+def tree_items(
     source: PathValue,
-    destination: Path,
-    archive_prefix: str,
-    links: dict[str, str],
-    *,
     sqlite_paths: Sequence[str] = (),
     native: bool = False,
-) -> None:
+) -> Iterator[tuple[Path, Path, str | None]]:
     source = Path(source)
     require(
         source.is_dir() and not source.is_symlink(),
@@ -555,11 +551,11 @@ def copy_tree(
                 source == resolved or source in resolved.parents,
                 "A source symlink leaves its state component",
             )
-            links[(Path(archive_prefix) / name).as_posix()] = link_target
+            yield item, name, link_target
             continue
 
         if item.is_dir():
-            (destination / name).mkdir(parents=True, mode=0o700, exist_ok=True)
+            yield item, name, None
             continue
 
         require(item.is_file(), "Special files cannot enter an identity backup")
@@ -576,6 +572,36 @@ def copy_tree(
                 b"AGE-SECRET-KEY-" not in incoming.read(1024),
                 "Keep age private identities outside archived roots",
             )
+
+        yield item, name, None
+
+
+def check_tree(
+    source: PathValue,
+    sqlite_paths: Sequence[str] = (),
+    native: bool = False,
+) -> None:
+    for _ in tree_items(source, sqlite_paths, native):
+        pass
+
+
+def copy_tree(
+    source: PathValue,
+    destination: Path,
+    archive_prefix: str,
+    links: dict[str, str],
+    *,
+    sqlite_paths: Sequence[str] = (),
+    native: bool = False,
+) -> None:
+    for item, name, link_target in tree_items(source, sqlite_paths, native):
+        if link_target is not None:
+            links[(Path(archive_prefix) / name).as_posix()] = link_target
+            continue
+
+        if item.is_dir():
+            (destination / name).mkdir(parents=True, mode=0o700, exist_ok=True)
+            continue
 
         target = destination / name
         target.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
@@ -1045,6 +1071,16 @@ def create(
         payload = Path(temporary) / "payload"
         payload.mkdir(mode=0o700)
         links: dict[str, str] = {}
+        sqlite_paths = {
+            "portal": ("enrollment/enrollment.sqlite3", "access/grants.sqlite3"),
+            "usage": ("usage.sqlite3",),
+        }
+        data = private_path(config["native"]["data"])
+
+        for name, source in roots.items():
+            check_tree(source, sqlite_paths.get(name, ()))
+
+        check_tree(data, native=True)
 
         with quiescer.stopped() as images:
             if isinstance(native, NativeDocker):
@@ -1055,10 +1091,6 @@ def create(
 
             registry = payload / "components/portal/enrollment/enrollment.sqlite3"
             ledger = payload / "components/portal/access/grants.sqlite3"
-            sqlite_paths = {
-                "portal": ("enrollment/enrollment.sqlite3", "access/grants.sqlite3"),
-                "usage": ("usage.sqlite3",),
-            }
             for name, source in roots.items():
                 copy_tree(
                     source,
@@ -1102,7 +1134,6 @@ def create(
                 )
                 check_usage(usage)
 
-            data = private_path(config["native"]["data"])
             copy_tree(data, payload / "native/data", "native/data", links, native=True)
             native_config = payload / "native/server.toml"
             native_config.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
