@@ -858,6 +858,9 @@
                               },
                               "managed_unix": {
                                 "text": "Managed Unix"
+                              },
+                              "wiki": {
+                                "text": "Wiki"
                               }
                             }
                           }
