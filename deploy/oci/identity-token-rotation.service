@@ -1,0 +1,9 @@
+[Unit]
+After=identity-auth.service
+
+[Service]
+Type=oneshot
+
+TimeoutStartSec=900
+
+ExecStart=/usr/bin/python3 /opt/auth/deploy/manage.py rotate-tokens --env /etc/identity/deployment.env

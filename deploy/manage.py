@@ -9,6 +9,7 @@ import json
 import os
 import pwd
 import re
+import signal
 import stat
 import subprocess
 import sys
@@ -18,6 +19,7 @@ import uuid
 from collections.abc import Callable, Mapping
 from contextlib import suppress
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 if sys.version_info >= (3, 11):
@@ -55,6 +57,35 @@ PATH_KEYS = (
     "IDENTITY_USAGE_EXPORT_DIR",
 )
 OBSERVER_MONITORING_KEY = "IDENTITY_OBSERVER_MONITORING_PATH"
+TOKEN_ROTATION_THRESHOLD_DAYS = 20
+SERVICE_TOKENS: dict[str, tuple[str, str, tuple[str, ...]]] = {
+    "enrollment": (
+        "IDENTITY_PORTAL_STATE_DIR",
+        "enrollment/kanidm.json",
+        ("worker_token_expiry",),
+    ),
+    "posix": ("IDENTITY_POSIX_STATE_DIR", "service.json", ("token_expiry",)),
+    "monitor": (
+        "IDENTITY_PORTAL_STATE_DIR",
+        "credentials.json",
+        ("monitoring", "token_expiry"),
+    ),
+    "authorization": (
+        "IDENTITY_PORTAL_STATE_DIR",
+        "enrollment/kanidm.json",
+        ("authorization_token_expiry",),
+    ),
+    "access": ("IDENTITY_PORTAL_STATE_DIR", "access/config.json", ("token_expiry",)),
+}
+OPERATOR_LOGIN = (
+    "import os, sys\n"
+    "sys.path.insert(0, '/app/service')\n"
+    "sys.path.insert(0, '/app/deploy')\n"
+    "os.umask(0o077)\n"
+    "import runtime as native\n"
+    "sys.modules['container'] = native\n"
+    "native.cli('login')\n"
+)
 
 
 @dataclass
@@ -890,6 +921,175 @@ def renew(config: Mapping[str, str], activate: bool = True) -> None:
         )
 
 
+def token_remaining(config: Mapping[str, str], service: str, now: float) -> float:
+    directory, filename, keys = SERVICE_TOKENS[service]
+    value: object = json.loads((Path(config[directory]) / filename).read_text())
+
+    for key in keys:
+        value = json_object(value)[key]
+
+    expiry = datetime.fromisoformat(json_string(value))
+
+    require(expiry.tzinfo is not None, f"{service} token expiry lacks a timezone")
+
+    return expiry.timestamp() - now
+
+
+def retirement_pending(config: Mapping[str, str]) -> set[str]:
+    operations = Path(config["IDENTITY_PORTAL_STATE_DIR"]) / "operations"
+    retirements = operations / "retirements.json"
+    journal = operations / "rotation-journal.json"
+    pending: set[str] = set()
+
+    if retirements.exists():
+        queues = json_object(json.loads(retirements.read_text()))
+        pending |= {service for service, ids in queues.items() if json_array(ids)}
+
+    if journal.exists():
+        pending |= set(json_object(json.loads(journal.read_text())))
+
+    return pending
+
+
+def cached_session(config: Mapping[str, str]) -> str | None:
+    path = Path(config["IDENTITY_OPERATOR_SESSION_DIR"]) / "tokens.json"
+
+    if not path.exists():
+        return None
+
+    instances = json_object(
+        json_object(json.loads(path.read_text())).get("instances", {})
+    )
+    tokens = json_object(
+        json_object(instances.get("identity-production", {})).get("tokens", {})
+    )
+    session = tokens.get("idm_admin@auth.slugsec.club")
+    return None if session is None else json_string(session)
+
+
+def operator_run(
+    config: Mapping[str, str], *arguments: str
+) -> subprocess.CompletedProcess[str]:
+    return compose(
+        config,
+        "--profile",
+        "operator",
+        "run",
+        "--rm",
+        "--no-deps",
+        "-T",
+        *arguments,
+        check=False,
+    )
+
+
+def operator(config: Mapping[str, str], *arguments: str) -> int:
+    result = operator_run(config, *arguments)
+
+    if result.returncode:
+        print(result.stderr.strip().rpartition("\n")[2])
+
+    return result.returncode
+
+
+def maintain_service_tokens(
+    config: Mapping[str, str],
+    remaining: Mapping[str, float],
+    due: set[str],
+    pending: set[str],
+) -> bool:
+    login = operator_run(
+        config,
+        "--env",
+        "IDENTITY_BOOTSTRAP_PASSWORD=1",
+        "--entrypoint",
+        "python3",
+        "operator",
+        "-c",
+        OPERATOR_LOGIN,
+    ).returncode
+
+    if login:
+        print(f"Operator login failed (exit {login}), no service token was changed")
+        return False
+
+    succeeded = True
+
+    for service, seconds in remaining.items():
+        if service not in due | pending:
+            continue
+
+        left = f"{seconds / 86400:.1f} days left"
+        retired = (
+            operator(config, "operator", "retire", service) if service in pending else 0
+        )
+
+        if retired:
+            skipped = ", rotation skipped" if service in due else ""
+            print(f"{service}: retirement failed (exit {retired}){skipped}, {left}")
+            succeeded = False
+            continue
+
+        if service not in due:
+            print(f"{service}: retired, not due, {left}")
+            continue
+
+        rotated = operator(config, "operator", "rotate", service)
+
+        if rotated:
+            print(f"{service}: rotation failed (exit {rotated}), {left}")
+            succeeded = False
+            continue
+
+        print(f"{service}: rotated for 30 days, was {left}")
+
+    return succeeded
+
+
+def rotate_tokens(config: Mapping[str, str]) -> bool:
+    require(os.geteuid() == 0, "Service token rotation requires a root operator")
+
+    session = Path(config["IDENTITY_OPERATOR_SESSION_DIR"])
+    lock_path = session / "token-rotation.lock"
+    require_root_path(session, directory=True)
+    require_root_path(lock_path, missing=True)
+
+    with lock_path.open("a+") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        signal.signal(signal.SIGTERM, lambda _, __: sys.exit(1))  # unit stop logs out
+        now = time.time()
+        remaining = {
+            service: token_remaining(config, service, now) for service in SERVICE_TOKENS
+        }
+        due = {
+            service
+            for service, seconds in remaining.items()
+            if seconds < TOKEN_ROTATION_THRESHOLD_DAYS * 86400
+        }
+        pending = retirement_pending(config)
+
+        if not due and not pending:
+            print("Service tokens remain valid")
+            return True
+
+        before = cached_session(config)
+        succeeded = False
+
+        try:
+            succeeded = maintain_service_tokens(config, remaining, due, pending)
+        finally:
+            if cached_session(config) != before:
+                logout = operator(config, "operator", "logout", "idm_admin")
+                print(
+                    f"Operator logout failed (exit {logout})"
+                    if logout
+                    else "Operator session logged out"
+                )
+                succeeded = succeeded and not logout
+
+        return succeeded
+
+
 def main() -> None:
     startup_deadline = time.monotonic() + STARTUP_TIMEOUT_SECONDS
     parser = argparse.ArgumentParser()
@@ -900,6 +1100,7 @@ def main() -> None:
             "prepare",
             "renew-certificates",
             "backup-status",
+            "rotate-tokens",
             "private-stage",
             "up",
         ),
@@ -918,6 +1119,12 @@ def main() -> None:
 
     if arguments.command == "backup-status":
         backup_status(config)
+        return
+
+    if arguments.command == "rotate-tokens":
+        if not rotate_tokens(config):
+            raise SystemExit(1)
+
         return
 
     validate(config, deadline=startup_deadline if arguments.command == "up" else None)
