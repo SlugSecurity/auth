@@ -15,6 +15,7 @@ let
     "admin-delete"
     "reference-resolve"
     "unix-directory"
+    "given-name"
   ];
   themeScript = assets + "/upstream-style.js";
   genericUiVersion = builtins.hashString "sha256" (

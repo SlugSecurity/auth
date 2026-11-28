@@ -149,6 +149,7 @@ let
     "service/branding/kanidm-1.12.0/admin-delete.patch"
     "service/branding/kanidm-1.12.0/reference-resolve.patch"
     "service/branding/kanidm-1.12.0/unix-directory.patch"
+    "service/branding/kanidm-1.12.0/given-name.patch"
     "deploy/bootstrap.py"
     "deploy/certificates.py"
     "deploy/launcher.py"

@@ -411,6 +411,7 @@ def validate_image(value: object, kind: str, architecture: str = "arm64") -> Non
             "admin-delete",
             "reference-resolve",
             "unix-directory",
+            "given-name",
         ):
             expected = hashlib.sha256(
                 (ROOT / f"service/branding/kanidm-1.12.0/{name}.patch").read_bytes()

@@ -1,0 +1,10 @@
+--- a/server/lib/src/idm/oauth2.rs
++++ b/server/lib/src/idm/oauth2.rs
+@@ -3520,6 +3520,7 @@
+     OidcClaims {
+         // Map from displayname
+         name: Some(account.displayname.clone()),
++        given_name: Some(account.displayname.clone()),
+         scopes: scopes.iter().cloned().collect(),
+         preferred_username,
+         email,
