@@ -74,6 +74,8 @@ GOOGLE_CONFIG = STATE / "google-client.json"
 SESSION_TTL = 7 * 24 * 3600
 ANONYMOUS_TTL = 3600
 COOKIE_NAME = "__Host-enrollment"
+SIGNUP_UNAVAILABLE = "Sign-ups are temporarily unavailable. Try again later."
+SETUP_UNAVAILABLE = "Account setup is temporarily unavailable. Try again later."
 
 
 type RouteResult = str | Response | tuple[str, int]
@@ -1011,6 +1013,18 @@ def create_app(database: Path = DATABASE) -> Flask:
         except portal_shell.LayoutUnavailable, portal_shell.IdentityChanged:
             return "The request could not be completed. Try again", status
 
+    def worker_refusal(message: str) -> tuple[str, int] | None:
+        try:
+            kanidm.require_worker_token()
+        except (RuntimeError, OSError, ValueError) as error:
+            app.logger.error(
+                "Enrollment unavailable, service token check failed, %s",
+                type(error).__name__,
+            )
+            return error_page(message, 503)
+
+        return None
+
     @app.errorhandler(400)
     @app.errorhandler(403)
     @app.errorhandler(404)
@@ -1121,6 +1135,11 @@ def create_app(database: Path = DATABASE) -> Flask:
 
         if purpose not in ("enroll", "recovery"):
             abort(400, "Choose account creation or recovery.")
+
+        refusal = worker_refusal(SIGNUP_UNAVAILABLE) if purpose == "enroll" else None
+
+        if refusal:
+            return refusal
 
         state, nonce, verifier = (secrets.token_urlsafe(32) for _ in range(3))
 
@@ -1286,6 +1305,11 @@ def create_app(database: Path = DATABASE) -> Flask:
 
         try:
             with mutations():
+                refusal = worker_refusal(SIGNUP_UNAVAILABLE)
+
+                if refusal:
+                    return refusal
+
                 application = new_enrollment(identity)
                 provision(application)
         except (ValueError, sqlite3.IntegrityError) as error:
@@ -1323,6 +1347,10 @@ def create_app(database: Path = DATABASE) -> Flask:
             return redirect(container.URL + "/ui/login")
 
         context = credential_context(application)
+        refusal = worker_refusal(SETUP_UNAVAILABLE)
+
+        if refusal:
+            return refusal
 
         if context:
             try:
@@ -1358,6 +1386,11 @@ def create_app(database: Path = DATABASE) -> Flask:
 
         if errors:
             return setup_page(application, errors=errors), 400
+
+        refusal = worker_refusal(SETUP_UNAVAILABLE)
+
+        if refusal:
+            return refusal
 
         with mutations():
             if application["status"] in ("creating", "provisioning_error"):

@@ -328,6 +328,16 @@ def _date(value: object) -> datetime:
         ) from error
 
 
+def require_worker_token() -> None:
+    config = configuration()
+
+    require(
+        _date(_config_text(config, "worker_token_expiry")) > datetime.now(UTC),
+        "Enrollment service token has expired",
+    )
+    container.api("/v1/self", _config_text(config, "worker_token"))
+
+
 def _worker_api(path: str, method: str = "GET", body: object = None) -> object:
     return container.api(
         path, _config_text(configuration(), "worker_token"), method=method, body=body
