@@ -374,7 +374,7 @@ def validate_image(value: object, kind: str, architecture: str = "arm64") -> Non
     labels = json_object(json_object(metadata.get("Config", {})).get("Labels") or {})
 
     require(
-        labels.get("com.kanidm.version") == "1.12.0",
+        labels.get("com.kanidm.version") == "1.12.2",
         "Production image version does not match the supported release",
     )
 
@@ -414,7 +414,7 @@ def validate_image(value: object, kind: str, architecture: str = "arm64") -> Non
             "given-name",
         ):
             expected = hashlib.sha256(
-                (ROOT / f"service/branding/kanidm-1.12.0/{name}.patch").read_bytes()
+                (ROOT / f"service/branding/kanidm-1.12.2/{name}.patch").read_bytes()
             ).hexdigest()
 
             require(

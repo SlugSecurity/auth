@@ -69,7 +69,7 @@ def load_config(path: str | Path) -> RuntimeConfig:
     }
 
     if (
-        value["version"] != "1.12.0"
+        value["version"] != "1.12.2"
         or value["domain"] != DOMAIN
         or value["origin"] != URL
         or value["portal_origin"] != PORTAL_URL

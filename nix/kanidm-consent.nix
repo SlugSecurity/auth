@@ -6,7 +6,7 @@
 }:
 let
   base = import ./kanidm.nix { inherit pkgs; };
-  assets = ../service/branding/kanidm-1.12.0;
+  assets = ../service/branding/kanidm-1.12.2;
   patchNames = [
     "consent-recipient"
     "credential-conflict"
@@ -119,7 +119,7 @@ let
         "identity.credential-update-compare.version" = "1";
         "org.opencontainers.image.version" = package.version;
         "org.opencontainers.image.source" = "https://github.com/kanidm/kanidm";
-        "org.opencontainers.image.revision" = "a52b723ce8efb1f4d0a6bc2a2c36b4071f95317d";
+        "org.opencontainers.image.revision" = "dc87d9a14a3ebbf041240b9d908b877d789bd59e";
         "org.opencontainers.image.licenses" = "MPL-2.0";
       }
       // patchLabels;

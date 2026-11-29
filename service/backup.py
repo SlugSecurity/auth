@@ -30,7 +30,7 @@ from contracts import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.12.0"
+VERSION = "1.12.2"
 SERVICES = ("portal", "access", "posix", "kanidm")
 TRANSIENT = (".lock", ".pid", ".log", "-wal", "-shm", "-journal", ".klock")
 COMPONENTS = {

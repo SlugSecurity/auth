@@ -7,7 +7,7 @@ AUTH_TITLE = "Slug Security - Authentication"
 TAGLINE = "Cyber @ UC Santa Cruz"
 BACKGROUND = Path(__file__).with_name("branding") / "background.webp"
 UI = Path(__file__).with_name("enrollment-ui")
-OVERLAY = BACKGROUND.parent / "kanidm-1.12.0"
+OVERLAY = BACKGROUND.parent / "kanidm-1.12.2"
 
 
 def native_script(portal_url: str, identity_domain: str) -> bytes:
