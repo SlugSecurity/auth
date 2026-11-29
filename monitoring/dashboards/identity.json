@@ -1353,11 +1353,11 @@
                             },
                             {
                               "color": "orange",
-                              "value": 1
+                              "value": 864000
                             },
                             {
                               "color": "blue",
-                              "value": 604800
+                              "value": 1555200
                             }
                           ]
                         }
@@ -1982,6 +1982,128 @@
             "version": ""
           }
         }
+      },
+      "panel-15": {
+        "kind": "Panel",
+        "spec": {
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "identity-prometheus"
+                      },
+                      "group": "prometheus",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "expr": "min(identity_service_token_remaining_seconds and on(job, instance) (up{job=\"kanidm-observer\"} == 1) and on(job, instance) (time() - kanidm_observer_poll_timestamp_seconds < 90) and on(job, instance) (identity_operations_metrics_fetch_success == 1) and on(job, instance) (time() - identity_readiness_checked_timestamp_seconds < 90))",
+                        "instant": true,
+                        "legendFormat": "",
+                        "range": false
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "A"
+                  }
+                }
+              ],
+              "queryOptions": {},
+              "transformations": []
+            }
+          },
+          "description": "Shortest service token lifetime. The daily timer rotates a token under 20 days, so less than 18 days means runs were missed.",
+          "id": 15,
+          "links": [],
+          "title": "Token rotation",
+          "vizConfig": {
+            "group": "stat",
+            "kind": "VizConfig",
+            "spec": {
+              "fieldConfig": {
+                "defaults": {
+                  "decimals": 0,
+                  "mappings": [
+                    {
+                      "options": {
+                        "from": 1555200,
+                        "result": {
+                          "index": 0,
+                          "text": "Healthy"
+                        },
+                        "to": null
+                      },
+                      "type": "range"
+                    },
+                    {
+                      "options": {
+                        "from": 864000,
+                        "result": {
+                          "index": 1,
+                          "text": "Missed runs"
+                        },
+                        "to": 1555200
+                      },
+                      "type": "range"
+                    },
+                    {
+                      "options": {
+                        "from": null,
+                        "result": {
+                          "index": 2,
+                          "text": "Failing"
+                        },
+                        "to": 864000
+                      },
+                      "type": "range"
+                    }
+                  ],
+                  "min": 0,
+                  "noValue": "Unavailable",
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "red",
+                        "value": null
+                      },
+                      {
+                        "color": "orange",
+                        "value": 864000
+                      },
+                      {
+                        "color": "blue",
+                        "value": 1555200
+                      }
+                    ]
+                  },
+                  "unit": "s"
+                },
+                "overrides": []
+              },
+              "options": {
+                "colorMode": "value",
+                "graphMode": "none",
+                "justifyMode": "auto",
+                "orientation": "auto",
+                "reduceOptions": {
+                  "calcs": [
+                    "lastNotNull"
+                  ],
+                  "fields": "",
+                  "values": false
+                },
+                "textMode": "value",
+                "wideLayout": true
+              }
+            },
+            "version": ""
+          }
+        }
       }
     },
     "layout": {
@@ -2162,6 +2284,37 @@
                         "element": {
                           "kind": "ElementReference",
                           "name": "panel-14"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "kind": "RowsLayoutRow",
+            "spec": {
+              "title": "",
+              "hideHeader": true,
+              "collapse": false,
+              "fillScreen": false,
+              "layout": {
+                "kind": "AutoGridLayout",
+                "spec": {
+                  "maxColumnCount": 2,
+                  "columnWidthMode": "custom",
+                  "columnWidth": 280,
+                  "rowHeightMode": "custom",
+                  "rowHeight": 168,
+                  "fillScreen": false,
+                  "items": [
+                    {
+                      "kind": "AutoGridLayoutItem",
+                      "spec": {
+                        "element": {
+                          "kind": "ElementReference",
+                          "name": "panel-15"
                         }
                       }
                     }
